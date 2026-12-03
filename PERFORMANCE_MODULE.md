@@ -122,8 +122,8 @@ deduplicated notices. Authorized calibration/finalization users receive work
 notifications. Deadline reminders cover assessments, development actions and PIP
 reviews, using stable event keys to avoid repeated notices for one deadline.
 
-Docker Compose starts an hourly `performance-reminders` worker after the backend
-is healthy. The worker handles active tenants and uses an active authorized
+The optional hourly `performance-reminders` worker starts after the backend
+is healthy when its Compose profile is enabled. The worker handles active tenants and uses an active authorized
 user in each tenant. Its interval can be configured with
 `PERFORMANCE_REMINDER_INTERVAL_SECONDS` (minimum 300 seconds). HR can also use
 **Send due-date reminders**, or run this command from the backend directory:
@@ -137,7 +137,7 @@ There is no existing email delivery infrastructure, so no email is sent.
 ## Run and verify
 
 ```powershell
-docker compose up -d --build backend performance-reminders
+docker compose --profile performance-reminders up -d --build backend performance-reminders
 cd frontend
 npm run dev
 ```

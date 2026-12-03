@@ -1,7 +1,9 @@
 import { canVisitPerformance } from "./performanceNavigation";
 import { canVisitRecruitment } from "./recruitmentNavigation";
 import { canVisitReports } from "./reportNavigation";
-export function canVisit(path: string, has: (permission: string) => boolean): boolean {
+export function canVisit(path: string, has: (permission: string) => boolean, role?: string): boolean {
+  // Match the API: owners always have access to their workspace modules.
+  if (role === "OWNER" && (path === "/app" || path.startsWith("/app/"))) return true;
   const any = (...keys: string[]) => keys.some(has);
   if (path === "/app") return true;
   if (path === "/app/reports" || path.startsWith("/app/reports/")) return canVisitReports(path, has);

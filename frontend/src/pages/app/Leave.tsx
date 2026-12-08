@@ -9,7 +9,7 @@ import type { LeavePerson, LeaveType, PublicHoliday } from "../../types";
 import { FormSkeleton, PageHeader } from "../../ui";
 
 export default function LeavePage() {
-  const { token, user, company, branch, notify, hasPermission } = useWorkspace();
+  const { token, user, company, branch, branches, notify, hasPermission } = useWorkspace();
   const canManageOrg = hasPermission("leave.manage");
   const [section, setSection] = useState<"Requests" | "Balances" | "Types" | "Holidays">("Requests");
   const [types, setTypes] = useState<LeaveType[]>([]);
@@ -102,6 +102,8 @@ export default function LeavePage() {
               apiBase=""
               companyId={company.id}
               rows={types}
+              countryIds={branches.map(b => b.country_id).filter((id): id is string => !!id)}
+              initialCountryId={branch?.country_id}
               canManage={canManageOrg}
               onChange={setTypes}
             />

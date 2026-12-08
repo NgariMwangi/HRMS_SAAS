@@ -20,6 +20,8 @@ async def queue(session, request, event, *, decision=None, actor_employee_id=Non
     company = await session.get(Company, request.company_id)
     employee = await session.get(Employee, request.employee_id)
     leave_type = await session.get(LeaveType, request.leave_type_id)
+    from app.services.leave_country import for_employee
+    leave_type = await for_employee(session,leave_type,employee)
     owners = (await session.scalars(select(User).where(User.tenant_id == company.tenant_id,
         User.role == "OWNER", User.status == "ACTIVE"))).all()
     recipients = []

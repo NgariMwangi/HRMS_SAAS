@@ -182,6 +182,8 @@ async def request_to_read(session: AsyncSession, row: LeaveRequest) -> LeaveRequ
     leave_type = row.leave_type if row.leave_type is not None else await session.get(LeaveType, row.leave_type_id)
     if employee is None or leave_type is None:
         raise HTTPException(status_code=404, detail="Leave request not found")
+    from app.services.leave_country import for_employee
+    leave_type = await for_employee(session, leave_type, employee)
     requester: str | None = None
     if row.requested_by_user_id:
         user = await session.get(User, row.requested_by_user_id)
@@ -313,6 +315,8 @@ async def _create_request(
         raise HTTPException(404, "Employee not found")
     if employee.status == "TERMINATED":
         raise _bad("Leave cannot be applied for a terminated employee. Use their current record.")
+    from app.services.leave_country import for_employee
+    leave_type = await for_employee(session, leave_type, employee, require_enabled=True)
     closed = (
         await closed_working_dates(session, employee, start_on, end_on)
         if leave_type.day_basis != "CALENDAR"

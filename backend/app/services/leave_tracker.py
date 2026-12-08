@@ -5,7 +5,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
-from app.models import Employee, LeaveBalance, LeaveRequest, LeaveType
+from app.models import Employee, LeaveBalance, LeaveRequest, LeaveType, Branch
 from app.services.leave_balances import as_of_for_year, snapshot
 
 
@@ -36,11 +36,17 @@ async def build(session, company_id, year, people_filters, branch_id=None, leave
     rows = []
     total_used = Decimal(0)
     total_pending = Decimal(0)
+    from app.services.leave_country import effective
+    countries = {b.id:b.country_id for b in (await session.scalars(select(Branch).where(Branch.company_id==company_id))).all()}
     for p in people:
         row = dict(id=str(p.id), employee_id=str(p.id), employee_number=p.employee_number, employee=name(p))
         for t in types:
             used, pending = totals[p.id, t.id]
-            balance = snapshot(p, t, year, adjustments.get((p.id, t.id), Decimal(0)), used, pending, as_of_for_year(year, today))
+            rule = effective(t,countries.get(p.branch_id))
+            if not rule.enabled and not used and not pending and (p.id,t.id) not in adjustments:
+                for key in ["entitled","used","remaining","pending"]: row[str(t.id)+"_"+key] = None
+                continue
+            balance = snapshot(p, rule, year, adjustments.get((p.id, t.id), Decimal(0)), used, pending, as_of_for_year(year, today))
             key = str(t.id)
             row[key+'_entitled'] = None if balance.unlimited else decimal(balance.entitled + balance.extra)
             row[key+'_used'] = decimal(balance.used)
@@ -55,7 +61,7 @@ async def build(session, company_id, year, people_filters, branch_id=None, leave
     return dict(rows=rows, columns=columns, total_rows=len(rows), tracker_types=[dict(id=str(t.id), name=t.name) for t in types],
         statuses=[], selected_status='ALL', breakdowns=[], year=year,
         summary=[metric('Active employees',len(people)), metric('Leave types',len(types)), metric('Approved days',total_used), metric('Pending days',total_pending)],
-        note='Active employees only. Entitled includes HR adjustments and accrued days as of the selected year (today for the current year). Used includes approved applications starting in that year. Remaining also subtracts pending reservations. Blank entitlement and remaining mean unlimited leave. Fractional days are preserved.')
+        note='Active employees only. Entitled includes HR adjustments and accrued days as of the selected year (today for the current year). Used includes approved applications starting in that year. Remaining also subtracts pending reservations. Blank entitlement and remaining indicate unlimited or unavailable leave. Each employee uses their branch country settings. Fractional days are preserved.')
 
 
 def xlsx_bytes(report):

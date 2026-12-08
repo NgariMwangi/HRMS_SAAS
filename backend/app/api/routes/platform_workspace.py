@@ -763,38 +763,8 @@ async def create_leave_type(
     session: AsyncSession = Depends(get_platform_db),
     _: object = Depends(get_current_admin),
 ) -> LeaveType:
-    await _owned_company(session, payload.company_id, tenant_id)
-    name = payload.name.strip()
-    if not name:
-        raise HTTPException(status_code=400, detail="Enter a leave type name")
-    highest = await session.scalar(
-        select(LeaveType.sort_order)
-        .where(LeaveType.company_id == payload.company_id)
-        .order_by(LeaveType.sort_order.desc())
-        .limit(1)
-    )
-    days, rate = shape_leave_amounts(
-        payload.accrued,
-        payload.days,
-        payload.accrual_per_month,
-        rate_set=payload.accrual_per_month is not None,
-    )
-    row = LeaveType(
-        company_id=payload.company_id,
-        name=name,
-        days=days,
-        accrued=payload.accrued,
-        accrual_per_month=rate,
-        day_basis=require_day_basis(payload.day_basis),
-        sort_order=(highest or 0) + 10,
-    )
-    session.add(row)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        raise _conflict("A leave type with this name already exists for this company") from exc
-    await session.refresh(row)
-    return row
+    from app.api.routes.leave_types import create_leave_type as shared
+    return await shared(payload=payload,tenant_id=tenant_id,session=session)
 
 
 @router.patch("/leave-types/{leave_type_id}", response_model=LeaveTypeRead)
@@ -805,34 +775,8 @@ async def update_leave_type(
     session: AsyncSession = Depends(get_platform_db),
     _: object = Depends(get_current_admin),
 ) -> LeaveType:
-    row = await session.get(LeaveType, leave_type_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Leave type not found")
-    await _owned_company(session, row.company_id, tenant_id)
-    updates = payload.model_dump(exclude_unset=True)
-    if "name" in updates and updates["name"] is not None:
-        updates["name"] = updates["name"].strip()
-    if "day_basis" in updates and updates["day_basis"] is not None:
-        updates["day_basis"] = require_day_basis(updates["day_basis"])
-    if "days" in updates or "accrued" in updates or "accrual_per_month" in updates:
-        accrued = updates["accrued"] if "accrued" in updates else row.accrued
-        days, rate = shape_leave_amounts(
-            accrued,
-            updates["days"] if "days" in updates else row.days,
-            updates["accrual_per_month"] if "accrual_per_month" in updates else row.accrual_per_month,
-            rate_set="accrual_per_month" in updates,
-        )
-        updates["accrued"] = accrued
-        updates["days"] = days
-        updates["accrual_per_month"] = rate
-    for field, value in updates.items():
-        setattr(row, field, value)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        raise _conflict("A leave type with this name already exists for this company") from exc
-    await session.refresh(row)
-    return row
+    from app.api.routes.leave_types import update_leave_type as shared
+    return await shared(payload=payload,tenant_id=tenant_id,session=session,leave_type_id=leave_type_id)
 
 
 @router.delete("/leave-types/{leave_type_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -1174,3 +1118,18 @@ async def delete_user(
         raise HTTPException(status_code=404, detail="User not found")
     await protect_last_owner(session, tenant_id, user, deleting=True)
     await session.delete(user)
+
+
+@router.get("/leave-types", response_model=list[LeaveTypeRead])
+async def country_leave_types(tenant_id: uuid.UUID, company_id: uuid.UUID, country_id: uuid.UUID | None = None,
+    employee_id: uuid.UUID | None = None, include_disabled: bool = False,
+    session: AsyncSession = Depends(get_platform_db), _: object = Depends(get_current_admin)):
+    from app.services.leave_country import effective, employee_country, validate_country
+    await _owned_company(session,company_id,tenant_id)
+    if employee_id:
+        employee=await _employee_in_tenant(session,employee_id,tenant_id)
+        if employee.company_id!=company_id: raise HTTPException(400,"Employee does not belong to this company")
+        country_id=await employee_country(session,employee)
+    if country_id: await validate_country(session,company_id,country_id)
+    rows=(await session.scalars(select(LeaveType).where(LeaveType.company_id==company_id).order_by(LeaveType.sort_order,LeaveType.name))).all()
+    return [r for r in [effective(row,country_id) for row in rows] if r.enabled or include_disabled]

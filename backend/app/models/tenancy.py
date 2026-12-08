@@ -11,7 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint, func, inspect as sa_inspect, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -626,6 +626,8 @@ class LeaveType(Base):
     """Company-owned leave category. Accrual and day counting are editable."""
 
     __tablename__ = "leave_types"
+    country_rules: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
+    country_specific: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     __table_args__ = (UniqueConstraint("company_id", "name", name="uq_leave_type_name"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()

@@ -7,9 +7,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_tenant_db, get_tenant_id
+from app.api.deps import get_tenant_db, get_tenant_id, get_current_user
 from app.api.org import blank_to_none, company_for_tenant
-from app.models import Company, LeaveRequest, LeaveType
+from app.models import Company, LeaveRequest, LeaveType, Employee, User
 from app.schemas.leave import LeaveTypeCreate, LeaveTypeRead, LeaveTypeUpdate
 
 router = APIRouter(prefix="/leave-types", tags=["leave-types"])
@@ -56,32 +56,35 @@ def shape_leave_amounts(
 @router.get("", response_model=list[LeaveTypeRead])
 async def list_leave_types(
     company_id: uuid.UUID | None = Query(default=None),
+    country_id: uuid.UUID | None = None,
+    employee_id: uuid.UUID | None = None,
+    include_disabled: bool = False,
+    user: User = Depends(get_current_user),
     tenant_id: uuid.UUID = Depends(get_tenant_id),
     session: AsyncSession = Depends(get_tenant_db),
 ) -> list[LeaveType]:
-    if company_id is not None:
-        await company_for_tenant(session, company_id, tenant_id)
-        return list(
-            (
-                await session.scalars(
-                    select(LeaveType)
-                    .where(LeaveType.company_id == company_id)
-                    .order_by(LeaveType.sort_order, LeaveType.name)
-                )
-            ).all()
-        )
-    companies = list((await session.scalars(select(Company.id).where(Company.tenant_id == tenant_id))).all())
-    if not companies:
-        return []
-    return list(
-        (
-            await session.scalars(
-                select(LeaveType)
-                .where(LeaveType.company_id.in_(companies))
-                .order_by(LeaveType.sort_order, LeaveType.name)
-            )
-        ).all()
-    )
+    from app.services.leave_country import effective, validate_country, employee_country
+    from app.services.access import has_permission
+    if employee_id:
+        from app.api.access_control import employee_scope
+        employee = await session.scalar(select(Employee).where(Employee.id==employee_id,await employee_scope(session,user,"leave")))
+        if employee is None: raise HTTPException(404,"Employee not found")
+        if company_id and company_id!=employee.company_id: raise _bad("Employee does not belong to this company")
+        company_id=employee.company_id
+        country_id=await employee_country(session,employee)
+    if country_id and not company_id: raise _bad("Choose a company")
+    if company_id:
+        await company_for_tenant(session,company_id,tenant_id)
+        company_ids=[company_id]
+        if country_id: await validate_country(session,company_id,country_id)
+    else:
+        company_ids=list((await session.scalars(select(Company.id).where(Company.tenant_id==tenant_id))).all())
+    if include_disabled and not await has_permission(session,user,"leave.manage"):
+        raise HTTPException(403,"Only HR can configure country leave types")
+    rows=(await session.scalars(select(LeaveType).where(LeaveType.company_id.in_(company_ids)).order_by(LeaveType.sort_order,LeaveType.name))).all()
+    views=[effective(r,country_id) for r in rows]
+    return [r for r in views if r.enabled or include_disabled]
+
 
 
 @router.post("", response_model=LeaveTypeRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_access('leave.manage'))])
@@ -121,6 +124,10 @@ async def create_leave_type(
             detail="A leave type with this name already exists for this company",
         ) from exc
     await session.refresh(row)
+    if payload.country_id:
+        from app.services.leave_country import save_rule
+        row.country_specific = True
+        return await save_rule(session,row,payload.country_id,payload)
     return row
 
 
@@ -135,7 +142,12 @@ async def update_leave_type(
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Leave type not found")
     await company_for_tenant(session, row.company_id, tenant_id)
+    if payload.country_id:
+        from app.services.leave_country import save_rule
+        return await save_rule(session,row,payload.country_id,payload)
     updates = payload.model_dump(exclude_unset=True)
+    updates.pop("country_id",None)
+    updates.pop("enabled",None)
     if "name" in updates and updates["name"] is not None:
         updates["name"] = blank_to_none(updates["name"].strip()) or row.name
     if "day_basis" in updates and updates["day_basis"] is not None:

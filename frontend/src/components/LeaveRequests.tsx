@@ -20,7 +20,6 @@ export function LeaveRequests({
   apiBase = "",
   companyId,
   employees,
-  types,
   canManageHr,
   selfEmployeeId,
   canManageTeam = false,
@@ -61,7 +60,20 @@ export function LeaveRequests({
         .sort((a, b) => employeeName(a).localeCompare(employeeName(b))),
     [employees],
   );
-  const chosenType = types.find((row) => row.id === leaveTypeId);
+  const [employeeTypes, setEmployeeTypes] = useState<LeaveType[]>([]);
+  const [loadingTypes, setLoadingTypes] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setEmployeeTypes([]); setLeaveTypeId("");
+    if (!employeeId) return;
+    setLoadingTypes(true);
+    void api<LeaveType[]>(apiUrl(apiBase, `/leave-types?company_id=${companyId}&employee_id=${employeeId}`), {token})
+      .then(list => {if (active) setEmployeeTypes(list);})
+      .catch((e: Error) => {if (active) setError(e.message);})
+      .finally(() => {if (active) setLoadingTypes(false);});
+    return () => {active = false;};
+  }, [companyId, employeeId, token, apiBase]);
+  const chosenType = employeeTypes.find((row) => row.id === leaveTypeId);
   const wholeDays = countLeaveDays(startOn, endOn, chosenType?.day_basis ?? "WORKING");
   const days = wholeDays ? duration === "HALF_DAY" ? 0.5 : duration === "QUARTER_DAY" ? 0.25 : wholeDays : 0;
 
@@ -222,9 +234,9 @@ export function LeaveRequests({
             </label>
             <label>
               Leave type
-              <select required value={leaveTypeId} onChange={(event) => setLeaveTypeId(event.target.value)}>
+              <select required disabled={!employeeId || loadingTypes} value={leaveTypeId} onChange={(event) => setLeaveTypeId(event.target.value)}>
                 <option value="">Select</option>
-                {types.map((row) => (
+                {employeeTypes.map((row) => (
                   <option key={row.id} value={row.id}>{row.name}</option>
                 ))}
               </select>

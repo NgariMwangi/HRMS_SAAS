@@ -19,6 +19,7 @@ class LeaveEmployeeRead(BaseModel):
 
 
 class LeaveTypeCreate(BaseModel):
+    country_id: uuid.UUID | None = None
     company_id: uuid.UUID
     name: str = Field(min_length=1, max_length=80)
     days: Decimal = Field(default=Decimal("0"), ge=0)
@@ -28,6 +29,8 @@ class LeaveTypeCreate(BaseModel):
 
 
 class LeaveTypeUpdate(BaseModel):
+    country_id: uuid.UUID | None = None
+    enabled: bool | None = None
     name: str | None = Field(default=None, min_length=1, max_length=80)
     days: Decimal | None = Field(default=None, ge=0)
     accrued: bool | None = None
@@ -113,6 +116,9 @@ class LeaveRequestRead(BaseModel):
 
 class LeaveTypeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    country_id: uuid.UUID | None = None
+    enabled: bool = True
+    country_configured: bool = False
 
     id: uuid.UUID
     company_id: uuid.UUID

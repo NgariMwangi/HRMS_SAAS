@@ -116,6 +116,8 @@ async def dashboard_summary(session, user, company_id, month):
                 Employee.status == "ACTIVE").order_by(Employee.last_name))).all()
         on_leave = []
         for request, employee, leave_type in leave_rows:
+            from app.services.leave_country import for_employee
+            leave_type = await for_employee(session,leave_type,employee)
             closed = await closed_working_dates(session, employee, today, request.end_on + timedelta(days=60))
             if leave_type.day_basis != "CALENDAR" and (today.weekday() >= 5 or today in closed):
                 continue

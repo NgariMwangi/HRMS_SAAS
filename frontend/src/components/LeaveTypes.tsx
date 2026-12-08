@@ -1,6 +1,6 @@
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
-import { formatLeaveDays, leaveDayBasisLabel, type LeaveType } from "../types";
+import { formatLeaveDays, leaveDayBasisLabel, type LeaveType, type Country } from "../types";
 import { IconPencil, IconPlus, IconTrash } from "./icons";
 import { EmptyState, IconButton } from "../ui";
 
@@ -48,23 +48,53 @@ export function LeaveTypes({
   token,
   apiBase,
   companyId,
-  rows,
+  rows: initialRows,
+  countryIds,
+  initialCountryId,
   canManage,
   title = "Leave types",
   note = "For accrued types, set how many days are earned each month. Other types use a yearly day pot.",
   lead,
-  onChange,
+  onChange: notifyChange,
 }: {
   token: string;
   apiBase: string;
   companyId: string;
   rows: LeaveType[];
+  countryIds?: string[];
+  initialCountryId?: string;
   canManage: boolean;
   title?: string;
   note?: string;
   lead?: ReactNode;
   onChange: (rows: LeaveType[]) => void;
 }) {
+  const [rows, setRows] = useState<LeaveType[]>(initialRows);
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [countryId, setCountryId] = useState(initialCountryId || "");
+  const [loadingCountry, setLoadingCountry] = useState(true);
+  const countryKey = countryIds?.join(",") || "";
+  useEffect(() => {
+    let active = true;
+    void api<Country[]>("/countries", {token}).then(list => {
+      if (!active) return;
+      const permitted = countryKey ? list.filter(c => countryKey.split(",").includes(c.id)) : [];
+      setCountries(permitted);
+      setCountryId(current => permitted.some(c => c.id === current) ? current : permitted[0]?.id || "");
+    }).catch((e: Error) => { if (active) setError(e.message); });
+    return () => {active = false;};
+  }, [companyId, token, countryKey]);
+  useEffect(() => {
+    let active = true;
+    setShowForm(false); setEditingId(null); setRows([]); setLoadingCountry(true);
+    if (!countryId) {setLoadingCountry(false); return;}
+    void api<LeaveType[]>(`${apiBase}/leave-types?company_id=${companyId}&country_id=${countryId}${canManage ? "&include_disabled=true" : ""}`, {token})
+      .then(list => {if (active) {setRows(list); setError(null);}})
+      .catch((e: Error) => {if (active) setError(e.message);})
+      .finally(() => {if (active) setLoadingCountry(false);});
+    return () => {active = false;};
+  }, [apiBase, companyId, countryId, token, canManage]);
+  function onChange(next: LeaveType[]) {setRows(next); notifyChange(next);}
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -96,6 +126,7 @@ export function LeaveTypes({
         token,
         body: JSON.stringify({
           company_id: companyId,
+          country_id: countryId,
           name: draft.name.trim(),
           ...typePayload(draft),
           day_basis: draft.day_basis,
@@ -120,6 +151,7 @@ export function LeaveTypes({
         method: "PATCH",
         token,
         body: JSON.stringify({
+          country_id: countryId,
           name: edit.name.trim(),
           ...typePayload(edit),
           day_basis: edit.day_basis,
@@ -139,8 +171,9 @@ export function LeaveTypes({
     setBusy(true);
     setError(null);
     try {
-      await api(`${apiBase}/leave-types/${row.id}`, { method: "DELETE", token });
-      onChange(rows.filter((item) => item.id !== row.id));
+      const saved = await api<LeaveType>(`${apiBase}/leave-types/${row.id}`, { method: "PATCH", token,
+        body: JSON.stringify({country_id: countryId, enabled: row.enabled === false}) });
+      onChange(rows.map(item => item.id === row.id ? saved : item));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete leave type");
     } finally {
@@ -155,11 +188,14 @@ export function LeaveTypes({
           <h3>{title}</h3>
           <p>{note}</p>
         </div>
-        {canManage && !showForm ? (
+        {canManage && countryId && !loadingCountry && !showForm ? (
           <button className="btn small" type="button" onClick={openCreate} style={{ flexShrink: 0 }}>
             <IconPlus /> Add leave type
           </button>
         ) : null}
+      </div>
+      <div className="card-pad"><label>Country<select value={countryId} disabled={busy} onChange={e => setCountryId(e.target.value)}>{!countries.length && <option value="">Add a company branch first</option>}{countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <p className="muted">Settings apply to employees whose branch is in this country. Each country can have its own entitlement, accrual and day-counting rules. Existing settings are used until customised.</p>
       </div>
       {lead}
       {canManage && showForm ? (
@@ -191,7 +227,7 @@ export function LeaveTypes({
         </form>
       ) : null}
       {error ? <p className="error" style={{ margin: "0.75rem 1.1rem 0" }}>{error}</p> : null}
-      {rows.length === 0 ? (
+      {loadingCountry ? <p className="card-pad muted">Loading country settings...</p> : rows.length === 0 ? (
         <EmptyState title="No leave types" note="Add Annual, Sick, or another type this company uses." />
       ) : (
         <table>
@@ -236,7 +272,7 @@ export function LeaveTypes({
                   </td>
                 ) : (
                   <>
-                    <td data-label="Type">{row.name}</td>
+                    <td data-label="Type">{row.name}<small className="muted" style={{display:"block"}}>{row.enabled === false ? "Unavailable in this country" : row.country_configured ? "Country settings" : "Existing settings"}</small></td>
                     <td data-label="Days">{row.accrued ? `${formatLeaveDays(row.accrual_per_month || Number(row.days) / 12)} / month` : formatLeaveDays(row.days)}</td>
                     <td data-label="Accrual">{row.accrued ? "Accrued monthly" : "Yearly pot"}</td>
                     <td data-label="Counted as">{leaveDayBasisLabel(row.day_basis)}</td>
@@ -249,8 +285,8 @@ export function LeaveTypes({
                           >
                             <IconPencil />
                           </IconButton>
-                          <IconButton label="Delete" disabled={busy} onClick={() => void remove(row)}>
-                            <IconTrash />
+                          <IconButton label={row.enabled === false ? "Enable in this country" : "Disable in this country"} disabled={busy} onClick={() => void remove(row)}>
+                            {row.enabled === false ? <IconPlus /> : <IconTrash />}
                           </IconButton>
                         </>
                       ) : null}

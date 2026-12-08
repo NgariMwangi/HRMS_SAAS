@@ -858,6 +858,8 @@ export default function AdminTenantDetail() {
                     apiBase={base}
                     companyId={opsCompany.id}
                     rows={opsTypes}
+                    countryIds={opsBranches.map(b => b.country_id).filter((id): id is string => !!id)}
+                    initialCountryId={opsBranch?.country_id}
                     canManage
                     onChange={(rows) => setData({
                       ...data,

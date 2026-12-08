@@ -539,6 +539,9 @@ export type TenantWorkspace = {
 };
 
 export type LeaveType = {
+  country_id?: string | null;
+  country_configured?: boolean;
+  enabled?: boolean;
   id: string;
   company_id: string;
   name: string;

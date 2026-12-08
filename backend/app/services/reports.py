@@ -166,6 +166,8 @@ async def generate(session, tenant_id, company_id, kind, start_on, end_on, branc
         statuses = ["PENDING_SUPERVISOR", "PENDING_HR", "APPROVED", "REJECTED", "CANCELLED"]
         query = status_filter(query, LeaveRequest.status, status, statuses)
         for request, e, leave_type in (await session.execute(query.limit(MAX_ROWS + 1))).all():
+            from app.services.leave_country import for_employee
+            leave_type = await for_employee(session,leave_type,e)
             rows.append(dict(id=str(request.id), employee_id=str(e.id), employee_number=e.employee_number, employee=name(e), branch=branch_name(e.branch_id), department=department_name(e.department_id), leave_type=leave_type.name, start_on=request.start_on, end_on=request.end_on, days=decimal(request.days), status=request.status))
         columns = [column("employee_number", "Employee no."), column("employee", "Employee"), column("branch", "Current branch"), column("department", "Department"), column("leave_type", "Leave type"), column("start_on", "From", "date"), column("end_on", "To", "date"), column("days", "Request days", "decimal"), column("status", "Status", "status")]
         pending = {"PENDING_SUPERVISOR", "PENDING_HR"}

@@ -1,5 +1,47 @@
 # Live SaaS migration completed - 11 November 2026
 
+## Incremental reconciliation completed - 8 December 2026
+
+Compared a fresh, read-only source snapshot against the successful 18 November
+snapshot. A second comparison confirmed all 44 source business tables remained
+unchanged during preparation (login activity and source audit growth excluded).
+
+Applied the following to the live SaaS database:
+
+- Fourteen new leave applications, source IDs 152-165.
+- Eight application updates, source IDs 81, 87, 131, 139, 144-146 and 148,
+  including approval decisions and the changed dates on request 139.
+- Source-deleted request 138 cancelled with its history retained.
+- Employees 31, 33 and 41 changed from probation to contract. Original hire dates
+  retained; source contract/probation details preserved in imported history.
+- Employee 108 personal contact and emergency contact updates, preserving the
+  SaaS internship end date of 14 March 2027.
+- Employee 35 supervisor changed using the existing employee identities.
+- One new leave balance (129), retaining source closing balance before pending
+  reservations. Existing SaaS leave adjustments were preserved.
+- Four employment history entries (213-216), and effective-to changes archived
+  for four existing source assignment records.
+- Two leave attachments (156, 160), with file hashes verified after import.
+- 135 additional source audit records archived without replaying notifications.
+
+The older attachment referenced by leave request 81 remains missing in source
+storage; its request and approval details were updated successfully. No new
+employee, salary, company or payroll financial records were found in the source.
+Login activity and lock counters were not copied into SaaS accounts.
+
+Rollback rehearsal passed without conflicts. The committed update passed
+independent checks of all 23 affected requests, five affected employee profiles
+and reporting relationships, the new balance, four history entries and two files.
+Integrity comparisons across 30 tables verified unrelated records, payroll and
+accounts remained unchanged. A repeat rehearsal created no duplicate records.
+The backend health check passed. No production application code was deployed.
+
+Protected source snapshot, before/after database dumps, rehearsal/apply reports,
+integrity checks and upload copies: `/root/backups/hrms-incremental-20261208`.
+The after-update dump was checked with `pg_restore --list`.
+Reviewed scripts: `backend/scripts/sync_legacy_delta_20261208.py` and
+`backend/scripts/verify_legacy_delta_20261208.py`. Import defaults to rollback.
+
 ## Incremental reconciliation completed - 18 November 2026
 
 Compared a fresh read-only source snapshot with the original migration snapshot.

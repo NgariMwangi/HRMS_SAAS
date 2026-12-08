@@ -280,6 +280,11 @@ async def list_leave_balances(
         for leave_type in types:
             if leave_type.company_id != person.company_id:
                 continue
+            from app.services.leave_country import for_employee
+            resolved = await for_employee(session,leave_type,person)
+            if not resolved.enabled:
+                exists = await session.scalar(select(LeaveRequest.id).where(LeaveRequest.employee_id==person.id,LeaveRequest.leave_type_id==leave_type.id).limit(1))
+                if exists is None: continue
             out.append(balance_read(await balance_for(session, person, leave_type, chosen_year, as_of)))
     return out
 

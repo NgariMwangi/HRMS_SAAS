@@ -158,6 +158,8 @@ async def balance_for(
     year: int,
     as_of: date | None = None,
 ) -> BalanceSnapshot:
+    from app.services.leave_country import for_employee
+    leave_type = await for_employee(session, leave_type, employee)
     used, pending = await request_totals(session, employee.id, leave_type.id, year)
     extra = await extra_days(session, employee.id, leave_type.id, year)
     return snapshot(employee, leave_type, year, extra, used, pending, as_of or date.today())

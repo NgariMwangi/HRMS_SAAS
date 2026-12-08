@@ -20,6 +20,8 @@ type WorkspaceValue = {
   branch: Branch | null;
   canManageOrg: boolean;
   hasPermission: (permission: string) => boolean;
+  enabledModules: string[] | null;
+  isModuleEnabled: (module: string) => boolean;
   reloadAccess: () => Promise<MyAccess>;
   setCompanyId: (id: string) => void;
   setBranchId: (id: string) => void;
@@ -68,6 +70,7 @@ export function WorkspaceProvider({ children, employeePortal = false }: { childr
   const [branchId, setBranchId] = useState(session?.branchId ?? "");
   const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [enabledModules, setEnabledModules] = useState<string[] | null>(null);
   const [permissions, setPermissions] = useState<string[] | null>(null);
   const idsRef = useRef({ companyId, branchId });
   idsRef.current = { companyId, branchId };
@@ -76,6 +79,7 @@ export function WorkspaceProvider({ children, employeePortal = false }: { childr
     const [me, access] = await Promise.all([api<User>("/auth/me"), api<MyAccess>("/access/me")]);
     setUser(me);
     setPermissions(access.permissions);
+    setEnabledModules(access.enabled_modules ?? null);
     tenantSession.patch({ user: me });
     return access;
   }, []);
@@ -124,6 +128,7 @@ export function WorkspaceProvider({ children, employeePortal = false }: { childr
       .then(([me, companyRows, branchRows, access]) => {
         setUser(me);
         setPermissions(access.permissions);
+    setEnabledModules(access.enabled_modules ?? null);
         setCompanies(companyRows);
         setAllBranches(branchRows);
         const next = pickIds(companyRows, branchRows, companyId, branchId);
@@ -162,6 +167,8 @@ export function WorkspaceProvider({ children, employeePortal = false }: { childr
       branches: companyBranches,
       company,
       branch,
+      enabledModules,
+      isModuleEnabled: (module) => enabledModules === null || enabledModules.includes(module),
       canManageOrg: permissions.includes("organization.manage"),
       hasPermission: (permission) => permissions.includes(permission) && (!employeePortal || permission.endsWith(".view_own") || ["attendance.self", "people.update_own_contact", "performance.manage_own_goals", "performance.self_assess", "recruitment.interview"].includes(permission)),
       reloadAccess,
@@ -186,7 +193,7 @@ export function WorkspaceProvider({ children, employeePortal = false }: { childr
       toast,
       notify,
     };
-  }, [user, token, tenant, companies, allBranches, companyId, branchId, toast, navigate, reloadOrg, permissions, reloadAccess, employeePortal, domainCompany]);
+  }, [user, token, tenant, companies, allBranches, companyId, branchId, toast, navigate, reloadOrg, permissions, enabledModules, reloadAccess, employeePortal, domainCompany]);
 
   if (!token) return null;
   if (!value) {

@@ -33,6 +33,8 @@ from app.api.routes import (
 )
 
 api_router = APIRouter()
+from app.api.routes import tenant_modules
+api_router.include_router(tenant_modules.router)
 from app.api.routes import legacy_import
 api_router.include_router(legacy_import.router)
 from app.api.routes import workforce_payments

@@ -7,6 +7,7 @@ import type { Notice } from "../components/performanceTypes";
 import { performancePages, appraisalNoticePath } from "../performanceNavigation";
 import { recruitmentPages } from "../recruitmentNavigation";
 import { generalReports } from "../reportNavigation";
+import { routeModules } from "../modules";
 import { canVisit } from "../access";
 import { useSidebarMin } from "../hooks/useSidebarMin";
 import {
@@ -126,7 +127,7 @@ const titles: Record<string, string> = {
 };
 
 export default function TenantShell() {
-  const { user, tenant, company, branch, companies, branches, setCompanyId, setBranchId, signOut, hasPermission } = useWorkspace();
+  const { user, tenant, company, branch, companies, branches, setCompanyId, setBranchId, signOut, hasPermission, enabledModules } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const { minimized, toggle } = useSidebarMin();
@@ -136,7 +137,7 @@ export default function TenantShell() {
   const [userMenu, setUserMenu] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
-  const canSeePerformance = canVisit("/app/performance", hasPermission, user.role);
+  const canSeePerformance = canVisit("/app/performance", hasPermission, user.role, enabledModules);
   useEffect(() => {
     let active = true;
     setNotices([]);
@@ -262,7 +263,7 @@ export default function TenantShell() {
         </div>
         <nav className="nav-scroll">
           {groups.map((group) => {
-            const items = group.items.filter((item) => canVisit(item.to, hasPermission, user.role) && (item.to !== "/app/performance/my" || user.employee_id));
+            const items = group.items.filter((item) => canVisit(item.to, hasPermission, user.role, enabledModules) && (item.to !== "/app/performance/my" || user.employee_id));
             if (items.length === 0) return null;
             const collapsed = Boolean(groupsCollapsed[group.id]);
             return (
@@ -308,7 +309,7 @@ export default function TenantShell() {
           </button>
           {userMenu ? (
             <div className="menu-pop" style={{ left: 12, right: 12, bottom: "calc(100% + 8px)" }}>
-              {canVisit("/app/settings", hasPermission, user.role) ? <NavLink className="menu-item" to="/app/settings">Settings</NavLink> : null}
+              {canVisit("/app/settings", hasPermission, user.role, enabledModules) ? <NavLink className="menu-item" to="/app/settings">Settings</NavLink> : null}
               {canInstall ? (
                 <button className="menu-item" type="button" onClick={() => void install()}>
                   <span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}><IconDownload /> Install app</span>
@@ -391,7 +392,7 @@ export default function TenantShell() {
                 </button>
               </div>
             ) : null}
-            {canVisit(location.pathname, hasPermission, user.role) ? <Outlet /> : <section className="card card-pad"><h2>Access restricted</h2><p className="muted">Your role does not allow access to this page.</p></section>}
+            {canVisit(location.pathname, hasPermission, user.role, enabledModules) ? <Outlet /> : <section className="card card-pad"><h2>Access restricted</h2><p className="muted">{enabledModules && routeModules(location.pathname).some(module => !enabledModules.includes(module)) ? "This module is not included in your organisation?s agreement. Contact your platform administrator." : "Your role does not allow access to this page."}</p></section>}
           </div>
         </main>
       </div>

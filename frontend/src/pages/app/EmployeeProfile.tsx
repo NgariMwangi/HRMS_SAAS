@@ -15,7 +15,7 @@ import { EmptyState, formatDate, ProfileSkeleton, StatusPill } from "../../ui";
 export default function EmployeeProfile() {
   const { employeeId } = useParams();
   const navigate = useNavigate();
-  const { token, user, company, allBranches, notify, hasPermission } = useWorkspace();
+  const { token, user, company, allBranches, notify, hasPermission, isModuleEnabled } = useWorkspace();
   const canManageOrg = hasPermission("people.manage");
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -160,7 +160,7 @@ export default function EmployeeProfile() {
         notify={notify}
       />
 
-      <section className="card">
+      {isModuleEnabled("payroll") && <section className="card">
         <div className="card-head">
           <div>
             <h3>Salary</h3>
@@ -168,7 +168,7 @@ export default function EmployeeProfile() {
           </div>
           {hasPermission("payroll.manage") ? <Link className="btn small" to={`/app/people/${employee.id}/salary`}>Open salary</Link> : null}
         </div>
-      </section>
+      </section>}
 
       <NextOfKinList rows={kin} />
       {hasPermission("payroll.manage") ? <EmployeePaySettings token={token} employeeId={employee.id} notify={notify} /> : null}

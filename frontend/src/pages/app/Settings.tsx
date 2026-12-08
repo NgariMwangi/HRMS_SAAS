@@ -18,7 +18,7 @@ function blankToNull(value: string): string | null {
 }
 
 export default function SettingsPage() {
-  const { token, user, tenant, company, branch, canManageOrg, hasPermission, reloadOrg, notify } = useWorkspace();
+  const { token, user, tenant, company, branch, canManageOrg, hasPermission, isModuleEnabled, reloadOrg, notify } = useWorkspace();
   const [section, setSection] = useState("Company");
   const [name, setName] = useState(company?.name ?? "");
   const [legalName, setLegalName] = useState(company?.legal_name ?? "");
@@ -39,7 +39,7 @@ export default function SettingsPage() {
   }, [company]);
 
   useEffect(() => {
-    if (!company || !token) {
+    if (!company || !token || !isModuleEnabled("documents")) {
       setCategories([]);
       return;
     }
@@ -48,7 +48,7 @@ export default function SettingsPage() {
       .then(setCategories)
       .catch(() => setCategories([]))
       .finally(() => setCategoriesLoading(false));
-  }, [company?.id, token]);
+  }, [company?.id, token, isModuleEnabled]);
 
   async function saveCompany(event: FormEvent) {
     event.preventDefault();
@@ -85,12 +85,12 @@ export default function SettingsPage() {
           <>
             <Link className="btn ghost small" to="/app/companies">Companies</Link>
             <Link className="btn ghost small" to="/app/branches">Branches</Link>
-            <Link className="btn ghost small" to="/app/documents">Documents</Link>
+            {isModuleEnabled("documents") && <Link className="btn ghost small" to="/app/documents">Documents</Link>}
           </>
         }
       />
       <div className="page-tabs">
-        {sections.filter(item => item !== "Domains" || hasPermission("domains.manage")).filter((item) => item !== "Roles" || hasPermission("access.manage_roles")).filter((item) => item !== "Audit log" || hasPermission("audit.view")).map((item) => (
+        {sections.filter(item => item !== "Documents" || isModuleEnabled("documents")).filter(item => item !== "Domains" || hasPermission("domains.manage")).filter((item) => item !== "Roles" || hasPermission("access.manage_roles")).filter((item) => item !== "Audit log" || hasPermission("audit.view")).map((item) => (
           <button key={item} type="button" className={section === item ? "active" : ""} onClick={() => setSection(item)}>
             {item}
           </button>
@@ -127,7 +127,7 @@ export default function SettingsPage() {
 
       {section === "Branding" && company ? <Card title="Company branding" padded><BrandingSettings key={company.id} company={company} token={token} canManage={canManageOrg} onSaved={async () => { await reloadOrg({ companyId: company.id }); notify("Company branding saved."); }} /></Card> : null}
 
-      {section === "Documents" ? (
+      {section === "Documents" && isModuleEnabled("documents") ? (
         <Card title="Document categories">
           {!company || categoriesLoading ? (
             <FormSkeleton compact fields={4} />

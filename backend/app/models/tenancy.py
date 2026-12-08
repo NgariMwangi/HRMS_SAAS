@@ -59,6 +59,7 @@ class Country(Base):
 
 class Tenant(Base):
     __tablename__ = "tenants"
+    enabled_modules: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
 
     id: Mapped[uuid.UUID] = uuid_pk()
     name: Mapped[str] = mapped_column(String(255), nullable=False)

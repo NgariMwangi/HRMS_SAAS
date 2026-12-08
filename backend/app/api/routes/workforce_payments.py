@@ -5,6 +5,7 @@ from app.services.workforce_payments import jsonable_encoder
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_admin, get_current_user, get_platform_db, get_tenant_db
+from app.api.access_control import require_access
 from app.services.workforce_payments import company_for_tenant
 from app.models import Branch, Currency, Employee, EmployeeBenefit, PayrollPayslip, PayrollPayslipLine, PayrollRun, User
 from app.models.workforce_payments import Consultant, ConsultantCompensation, ConsultantPay, OvertimeRequest, PaymentRecord
@@ -23,7 +24,8 @@ async def platform_context(tenant_id: uuid.UUID, session: AsyncSession = Depends
 
 
 def build_router(platform=False):
-    router = APIRouter(prefix=("/platform/tenants/{tenant_id}" if platform else "") + "/workforce", tags=["workforce payments"])
+    router = APIRouter(prefix=("/platform/tenants/{tenant_id}" if platform else "") + "/workforce", tags=["workforce payments"],
+        dependencies=[] if platform else [Depends(require_access("payroll.manage"))])
     context = platform_context if platform else tenant_context
 
     @router.get("/currencies")

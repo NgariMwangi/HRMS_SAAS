@@ -1,6 +1,6 @@
 export type Permission = { key: string; label: string; group: string };
 export type AccessRole = { id: string; key: string; name: string; description: string | null; is_system: boolean; locked: boolean; permissions: string[]; user_count: number };
-export type MyAccess = { role: string; role_name: string | null; permissions: string[]; employee_id: string | null };
+export type MyAccess = { enabled_modules?: string[]; role: string; role_name: string | null; permissions: string[]; employee_id: string | null };
 export type LeavePerson = Pick<Employee, "id" | "company_id" | "branch_id" | "first_name" | "other_names" | "last_name" | "employee_number" | "status">;
 export type EmployeeSummary = LeavePerson;
 

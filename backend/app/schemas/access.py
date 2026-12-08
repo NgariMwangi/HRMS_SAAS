@@ -42,6 +42,7 @@ class AccessUserRoleUpdate(BaseModel):
 
 
 class MyAccessRead(BaseModel):
+    enabled_modules: list[str] = Field(default_factory=list)
     role: str
     role_name: str | None
     permissions: list[str]

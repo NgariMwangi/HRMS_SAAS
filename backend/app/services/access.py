@@ -61,8 +61,12 @@ async def ensure_system_roles(session: AsyncSession, tenant_id: uuid.UUID) -> No
 
 
 async def permissions_for(session: AsyncSession, user: User) -> frozenset[str]:
-    if user.role == OWNER_ROLE:
+    if user.role == OWNER_ROLE and session.info.get("platform_admin"):
         return ALL_PERMISSIONS
+    from app.services.tenant_modules import enabled_for, filter_permissions
+    enabled = await enabled_for(session,user.tenant_id)
+    if user.role == OWNER_ROLE:
+        return filter_permissions(ALL_PERMISSIONS,enabled)
     cache_key = ("permissions", user.id, user.role)
     cached = session.info.get(cache_key)
     if cached is not None:
@@ -73,7 +77,7 @@ async def permissions_for(session: AsyncSession, user: User) -> frozenset[str]:
         .join(AccessRole, AccessRole.id == AccessRolePermission.role_id)
         .where(AccessRole.tenant_id == user.tenant_id, AccessRole.key == user.role)
     )
-    held = frozenset(rows.all()) & ALL_PERMISSIONS
+    held = filter_permissions(frozenset(rows.all()) & ALL_PERMISSIONS,enabled)
     session.info[cache_key] = held
     return held
 

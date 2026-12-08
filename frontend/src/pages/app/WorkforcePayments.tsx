@@ -16,7 +16,7 @@ type Person = { id: string; name: string; employee_number: string };
 const today = () => new Date().toLocaleDateString("en-CA");
 const blank = (branchId = ""): Omit<Consultant, "id"> => ({ branch_id: branchId, consultant_number: "", first_name: "", last_name: "", other_names: null, email: null, phone: null, id_number: null, pin_number: null, bank_name: null, bank_branch: null, bank_account_number: null, bank_code: null, start_date: today(), end_date: null, withholding_rate: "0", prorate_payroll: true, status: "ACTIVE", notes: null });
 
-export function WorkforceBoard({ token, companyId, branches, apiBase = "", hrefBase = "/app/payroll", page = "consultants", notify }: { token: string; companyId: string; branches: Branch[]; apiBase?: string; hrefBase?: string; page?: string; notify: (message: string) => void }) {
+export function WorkforceBoard({ token, companyId, branches, apiBase = "", hrefBase = "/app/payroll", page = "consultants", notify, enabledModules }:  { token: string; companyId: string; branches: Branch[]; apiBase?: string; hrefBase?: string; page?: string; notify: (message: string) => void; enabledModules?: string[] | null }) {
   const [month, setMonth] = useState(today().slice(0, 7));
   const [consultants, setConsultants] = useState<Consultant[]>([]);
   const [pays, setPays] = useState<Pay[]>([]);
@@ -46,19 +46,19 @@ export function WorkforceBoard({ token, companyId, branches, apiBase = "", hrefB
     setLoading(true);
     try {
       const [c, p, o, ledger, t, currencyRows, employees] = await Promise.all([
-        api<Consultant[]>(path(`/consultants?company_id=${companyId}`), { token }), api<Pay[]>(path(`/consultant-pay?${query}`), { token }),
-        api<Overtime[]>(path(`/overtime?${query}`), { token }), api<Payment[]>(path(`/payments?${query}`), { token }),
-        api<Target[]>(path(`/payment-targets?${query}`), { token }), api<Currency[]>(path("/currencies"), { token }),
-        api<Person[]>(apiUrl(apiBase, `/payroll/employees?company_id=${companyId}&branch_id=${branches[0]?.id ?? ""}`), { token }).then(async first => {
+        page === "consultants" ? api<Consultant[]>(path(`/consultants?company_id=${companyId}`), { token }) : Promise.resolve([] as Consultant[]), page === "consultants" ? api<Pay[]>(path(`/consultant-pay?${query}`), { token }) : Promise.resolve([] as Pay[]),
+        page === "overtime" ? api<Overtime[]>(path(`/overtime?${query}`), { token }) : Promise.resolve([] as Overtime[]), page === "payments" ? api<Payment[]>(path(`/payments?${query}`), { token }) : Promise.resolve([] as Payment[]),
+        page === "payments" ? api<Target[]>(path(`/payment-targets?${query}`), { token }) : Promise.resolve([] as Target[]), api<Currency[]>(path("/currencies"), { token }),
+        page === "overtime" ? api<Person[]>(apiUrl(apiBase, `/payroll/employees?company_id=${companyId}&branch_id=${branches[0]?.id ?? ""}`), { token }).then(async first => {
           const rest = await Promise.all(branches.slice(1).map(branch => api<Person[]>(apiUrl(apiBase, `/payroll/employees?company_id=${companyId}&branch_id=${branch.id}`), { token })));
           return [...first, ...rest.flat()];
-        }),
+        }) : Promise.resolve([] as Person[]),
       ]);
       if (current === version.current) { setConsultants(c); setPays(p); setOvertime(o); setPayments(ledger); setTargets(t); setCurrencies(currencyRows); setPeople(employees); }
     } catch (err) { if (current === version.current) setError((err as Error).message); }
     finally { if (current === version.current) setLoading(false); }
   }
-  useEffect(() => { setError(null); setSelected(""); setShowForm(false); setPaymentForm({ target: "", amount: "", paid_on: today(), method: "BANK", reference: "", note: "" }); void load(); return () => { version.current++; }; }, [companyId, month, token, apiBase]);
+  useEffect(() => { setError(null); setSelected(""); setShowForm(false); setPaymentForm({ target: "", amount: "", paid_on: today(), method: "BANK", reference: "", note: "" }); void load(); return () => { version.current++; }; }, [companyId, month, token, apiBase, page]);
   useEffect(() => { let active = true; setFees([]); if (selected) api<Fee[]>(path(`/consultants/${selected}/fees`), { token }).then(rows => { if (active) setFees(rows); }).catch((err: Error) => { if (active) setError(err.message); }); return () => { active = false; }; }, [selected, token, apiBase]);
   async function action(work: () => Promise<unknown>, message: string) {
     setBusy(true); setError(null);
@@ -75,7 +75,7 @@ export function WorkforceBoard({ token, companyId, branches, apiBase = "", hrefB
   if (!companyId || !branches.length) return <p>Select a company with a branch.</p>;
   return <>
     <div className="page-head"><div><h1>{page === "overtime" ? "Overtime" : page === "payments" ? "Payment history" : "Consultants"}</h1><p>Consultant pay, overtime approvals and recorded payments.</p></div></div>
-    <nav className="tabs">{["consultants", "overtime", "payments"].map(tab => <Link key={tab} className={page === tab ? "active" : ""} to={`${hrefBase}/${tab}`}>{tab === "payments" ? "Payment history" : tab[0].toUpperCase() + tab.slice(1)}</Link>)}</nav>
+    <nav className="tabs">{["consultants", "overtime", "payments"].filter(tab => enabledModules == null || enabledModules.includes(tab)).map(tab => <Link key={tab} className={page === tab ? "active" : ""} to={`${hrefBase}/${tab}`}>{tab === "payments" ? "Payment history" : tab[0].toUpperCase() + tab.slice(1)}</Link>)}</nav>
     <label>Payroll month<input type="month" required value={month} disabled={busy} onChange={event => { if (event.target.value) setMonth(event.target.value); }} /></label>
     {error ? <p className="error" role="alert">{error}</p> : null}
     {loading ? <p>Loading records...</p> : null}
@@ -95,7 +95,7 @@ export function WorkforceBoard({ token, companyId, branches, apiBase = "", hrefB
       {selected ? <section className="card card-pad"><h3>Fee history — {consultants.find(c => c.id === selected)?.first_name}</h3><p>Amounts use the consultant branch currency. A new effective date preserves previous rates.</p>
         {fees.map(fee => <p key={fee.id}>{formatDate(fee.effective_from)}{fee.effective_to ? ` to ${formatDate(fee.effective_to)}` : " onwards"}: monthly fee {fee.monthly_fee}, allowances {fee.other_allowances}</p>)}
         <form onSubmit={saveFee}><div className="form-grid"><label>Effective from<input type="date" required value={feeForm.effective_from} onChange={event => setFeeForm({ ...feeForm, effective_from: event.target.value })} /></label><label>Effective to (optional)<input type="date" min={feeForm.effective_from} value={feeForm.effective_to} onChange={event => setFeeForm({ ...feeForm, effective_to: event.target.value })} /></label><label>Monthly fee<input type="number" min="0.01" step="0.01" required value={feeForm.monthly_fee} onChange={event => setFeeForm({ ...feeForm, monthly_fee: event.target.value })} /></label><label>Other allowances<input type="number" min="0" step="0.01" required value={feeForm.other_allowances} onChange={event => setFeeForm({ ...feeForm, other_allowances: event.target.value })} /></label></div><button className="btn primary">Add fee</button></form></section> : null}
-      <section className="card"><div className="card-head"><h3>Consultant pay for {month}</h3></div><div className="table-wrap"><table><thead><tr><th>Consultant</th><th>Days / 30</th><th>Gross</th><th>Withholding</th><th>Net</th><th>Status</th><th /></tr></thead><tbody>{pays.map(pay => <tr key={pay.id}><td>{pay.recipient_name}</td><td>{pay.payable_days}</td><td>{money(pay.gross, pay.currency_id)}</td><td>{money(pay.withholding_tax, pay.currency_id)}</td><td>{money(pay.net, pay.currency_id)}</td><td>{pay.status}</td><td>{pay.status === "DRAFT" ? <button className="btn small" onClick={() => action(() => send(`/consultant-pay/${pay.id}/approve`, {}), "Consultant pay approved.")}>Approve</button> : <Link to={`${hrefBase}/payments`}>Record payment</Link>}</td></tr>)}</tbody></table>{!pays.length ? <p className="card-pad">No consultant pay calculated for this month.</p> : null}</div></section>
+      <section className="card"><div className="card-head"><h3>Consultant pay for {month}</h3></div><div className="table-wrap"><table><thead><tr><th>Consultant</th><th>Days / 30</th><th>Gross</th><th>Withholding</th><th>Net</th><th>Status</th><th /></tr></thead><tbody>{pays.map(pay => <tr key={pay.id}><td>{pay.recipient_name}</td><td>{pay.payable_days}</td><td>{money(pay.gross, pay.currency_id)}</td><td>{money(pay.withholding_tax, pay.currency_id)}</td><td>{money(pay.net, pay.currency_id)}</td><td>{pay.status}</td><td>{pay.status === "DRAFT" ? <button className="btn small" onClick={() => action(() => send(`/consultant-pay/${pay.id}/approve`, {}), "Consultant pay approved.")}>Approve</button> : (enabledModules == null || enabledModules.includes("payments")) ? <Link to={`${hrefBase}/payments`}>Record payment</Link> : null}</td></tr>)}</tbody></table>{!pays.length ? <p className="card-pad">No consultant pay calculated for this month.</p> : null}</div></section>
     </> : null}
     {page === "overtime" ? <>
       <section className="card card-pad"><h3>Add overtime</h3><p>Enter the agreed daily rate in the employee branch currency. Approval adds a one-off earning to the selected payroll month. Rerun a draft payroll to include it.</p>
@@ -119,7 +119,7 @@ export function WorkforceBoard({ token, companyId, branches, apiBase = "", hrefB
 
 export default function WorkforcePayments() {
   const { section } = useParams();
-  const { token, company, branches, notify, hasPermission } = useWorkspace();
+  const { token, company, branches, notify, hasPermission, enabledModules } = useWorkspace();
   if (!hasPermission("payroll.manage")) return <p>You do not have permission to manage payroll.</p>;
-  return <WorkforceBoard key={company?.id} token={token} companyId={company?.id ?? ""} branches={branches} page={section} notify={notify} />;
+  return <WorkforceBoard key={company?.id} token={token} companyId={company?.id ?? ""} branches={branches} page={section} notify={notify} enabledModules={enabledModules} />;
 }

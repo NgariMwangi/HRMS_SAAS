@@ -87,6 +87,8 @@ async def get_tenant_db(
             if user is None or user.status != "ACTIVE" or user.tenant_id != tenant_id:
                 raise _unauthorized("Invalid token")
             await require_domain_account(request, session, user)
+            from app.services.tenant_modules import enforce_route
+            await enforce_route(session,tenant_id,request.url.path)
             if context:
                 company_id = context["company_id"] if context.get("scope") != "workspace" else None
                 if context.get("scope") == "workspace" and user.role == "EMPLOYEE":
@@ -141,6 +143,7 @@ async def get_platform_db(
             admin = await session.get(PlatformAdmin, admin_id)
             if admin is None or admin.status != "ACTIVE":
                 raise _unauthorized("Invalid token")
+            session.info["platform_admin"] = True
             yield session
             await session.commit()
         except Exception:

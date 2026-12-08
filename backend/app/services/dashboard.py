@@ -26,6 +26,8 @@ async def dashboard_summary(session, user, company_id, month):
         period = date.fromisoformat(f"{month}-01") if month else today.replace(day=1)
     except ValueError:
         raise HTTPException(422, "Select a valid payroll month (YYYY-MM)")
+    from app.services.tenant_modules import enabled_for
+    enabled = await enabled_for(session,user.tenant_id)
     permissions = await permissions_for(session, user)
     people_allowed = bool({"people.manage", "people.view_all"} & permissions)
     leave_allowed = bool({"leave.manage", "leave.view_all", "leave.view_team"} & permissions)
@@ -97,7 +99,7 @@ async def dashboard_summary(session, user, company_id, month):
         events = (await session.execute(select(EmployeeLifecycleEvent, Employee).join(Employee, Employee.id == EmployeeLifecycleEvent.employee_id).where(
             EmployeeLifecycleEvent.company_id.in_(ids), await employee_scope(session, user)
         ).order_by(EmployeeLifecycleEvent.created_at.desc()).limit(15))).all()
-        for event, employee in events:
+        for event, employee in events if "lifecycle" in enabled else []:
             recent(event.created_at, f"{event.event_type.replace('_', ' ').title()}: {person(employee)['name']}", event.company_id, f"/app/people/{employee.id}")
         changes = (await session.scalars(select(Employee).where(
             Employee.company_id.in_(ids), await employee_scope(session, user),
@@ -148,7 +150,8 @@ async def dashboard_summary(session, user, company_id, month):
                 period = latest_period.replace(day=1)
         following = (period.replace(day=28) + timedelta(days=4)).replace(day=1)
         pending_payroll = await session.scalar(select(func.count()).select_from(PayrollRun).where(PayrollRun.company_id.in_(ids), PayrollRun.status == "DRAFT"))
-        pending_overtime = await session.scalar(select(func.count()).select_from(OvertimeRequest).where(OvertimeRequest.company_id.in_(ids), OvertimeRequest.status == "PENDING"))
+        if "overtime" in enabled:
+            pending_overtime = await session.scalar(select(func.count()).select_from(OvertimeRequest).where(OvertimeRequest.company_id.in_(ids), OvertimeRequest.status == "PENDING"))
         runs = (await session.execute(select(PayrollRun, Currency.code).join(Currency, Currency.id == PayrollRun.currency_id).where(
             PayrollRun.company_id.in_(ids), PayrollRun.period_start >= period, PayrollRun.period_start < following).order_by(PayrollRun.period_start.desc()))).all()
         count_map = dict((await session.execute(select(PayrollPayslip.run_id, func.count()).where(PayrollPayslip.run_id.in_([r.id for r, _ in runs])).group_by(PayrollPayslip.run_id))).all())

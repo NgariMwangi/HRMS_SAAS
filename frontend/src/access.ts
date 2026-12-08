@@ -1,7 +1,9 @@
+import { routeModules } from "./modules";
 import { canVisitPerformance } from "./performanceNavigation";
 import { canVisitRecruitment } from "./recruitmentNavigation";
 import { canVisitReports } from "./reportNavigation";
-export function canVisit(path: string, has: (permission: string) => boolean, role?: string): boolean {
+export function canVisit(path: string, has: (permission: string) => boolean, role?: string, enabledModules?: string[] | null): boolean {
+  if (enabledModules && routeModules(path).some(module => !enabledModules.includes(module))) return false;
   // Match the API: owners always have access to their workspace modules.
   if (role === "OWNER" && (path === "/app" || path.startsWith("/app/"))) return true;
   const any = (...keys: string[]) => keys.some(has);

@@ -40,7 +40,9 @@ async def my_access(
     role_name = await session.scalar(
         select(AccessRole.name).where(AccessRole.tenant_id == user.tenant_id, AccessRole.key == user.role)
     )
+    from app.services.tenant_modules import enabled_for
     return MyAccessRead(
+        enabled_modules=sorted(await enabled_for(session,user.tenant_id)),
         role=user.role,
         role_name=role_name,
         permissions=sorted(held),

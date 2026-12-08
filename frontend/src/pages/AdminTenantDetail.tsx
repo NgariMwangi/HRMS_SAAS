@@ -1,3 +1,4 @@
+import OrganisationModules from "../components/OrganisationModules";
 import CompanyDomains from "../components/CompanyDomains";
 import { FormEvent, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -37,9 +38,10 @@ const AdminRoles = lazy(() => import("../components/RolesSettings").then(m => ({
 const STATUSES = ["ACTIVE", "INACTIVE"];
 const EMPLOYMENT = ["FULL_TIME", "CONTRACT", "INTERN", "PROBATION"];
 
-type Tab = "overview" | "companies" | "branches" | "departments" | "titles" | "employees" | "users" | "documents" | "leave" | "attendance" | "payroll" | "lifecycle" | "performance" | "recruitment" | "reports" | "access" | "domains" | "more";
+type Tab = "module-access" | "overview" | "companies" | "branches" | "departments" | "titles" | "employees" | "users" | "documents" | "leave" | "attendance" | "payroll" | "lifecycle" | "performance" | "recruitment" | "reports" | "access" | "domains" | "more";
 const TABS: [Tab, string][] = [
   ["overview", "Overview"],
+  ["module-access", "Module access"],
   ["companies", "Companies"],
   ["branches", "Branches"],
   ["departments", "Departments"],
@@ -286,6 +288,7 @@ export default function AdminTenantDetail() {
       <div className="filters"><label>Module<select value={tab} onChange={event => { setTab(event.target.value as Tab); setEditing(null); navigate(`/admin/tenants/${tenantId}?tab=${event.target.value}`); }}>{TABS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label></div>
 
       {tab === "domains" && token && tenantId ? <><div className="filters"><label>Company<select value={opsCompanyId || data.companies[0]?.id || ""} onChange={event => setOpsCompanyId(event.target.value)}>{data.companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}</select></label></div>{data.companies.length ? <CompanyDomains key={opsCompanyId || data.companies[0].id} companyId={opsCompanyId || data.companies[0].id} token={token} apiBase={`/platform/tenants/${tenantId}/domains`} /> : <p className="muted">Create a company first.</p>}</> : null}
+      {tab === "module-access" && token ? <OrganisationModules key={tenantId} tenantId={tenantId} token={token} /> : null}
       {tab === "overview" ? (
         <>
           <div className="profile-hero">

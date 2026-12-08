@@ -5,6 +5,7 @@ import { DocumentPreview } from "./DocumentPreview";
 import {
   suspensionPayText,
   type Branch,
+  type Company,
   type Department,
   type Employee,
   type JobTitle,
@@ -195,6 +196,9 @@ export function LifecycleActions({
   branches,
   canAct,
   onChanged,
+  transferCompanies = [],
+  transferBranches = [],
+  onTransferred,
 }: {
   employee: Employee;
   token: string;
@@ -204,6 +208,9 @@ export function LifecycleActions({
   branches: Branch[];
   canAct: boolean;
   onChanged: (result: LifecycleActionResult) => void;
+  transferCompanies?: Company[];
+  transferBranches?: Branch[];
+  onTransferred?: (employee: Employee) => void;
 }) {
   const [action, setAction] = useState<Action | null>(null);
   const [rehireMode, setRehireMode] = useState<"SAME_RECORD" | "NEW_RECORD">("SAME_RECORD");
@@ -225,6 +232,11 @@ export function LifecycleActions({
   const [extendUntil, setExtendUntil] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [destinationId, setDestinationId] = useState("");
+  const [destinationBranchId, setDestinationBranchId] = useState("");
+  const companyTransfer = action === "ROLE_CHANGED" && reason === "COMPANY_TRANSFER";
+  const availableCompanies = transferCompanies.filter(row => row.id !== employee.company_id && row.status === "ACTIVE");
+  const destinationBranches = transferBranches.filter(row => row.company_id === destinationId && row.status === "ACTIVE");
 
   useEffect(() => {
     setDepartmentId(employee.department_id ?? "");
@@ -269,6 +281,8 @@ export function LifecycleActions({
     setExtensionDays("");
     setExtendUntil(employee.date_ended ?? "");
     setRehireMode("SAME_RECORD");
+    setDestinationId("");
+    setDestinationBranchId("");
   }
 
   function changeEmploymentType(value: string) {
@@ -316,7 +330,24 @@ export function LifecycleActions({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!action) return;
+    if (!action || busy) return;
+    if (companyTransfer) {
+      if (!onTransferred || !destinationId || !destinationBranchId) {
+        setError("Choose the new company and branch");
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        const moved = await api<Employee>(`${apiBase}/employees/${employee.id}/transfer-company`, {
+          token, method: "POST", body: JSON.stringify({company_id: destinationId, branch_id: destinationBranchId, effective_on: effectiveOn, note: note.trim() || null}),
+        });
+        setAction(null);
+        onTransferred(moved);
+      } catch (err) { setError((err as Error).message); }
+      finally { setBusy(false); }
+      return;
+    }
     const body: Record<string, unknown> = {
       event_type: action,
       effective_on: effectiveOn,
@@ -429,7 +460,7 @@ export function LifecycleActions({
             {action === "SUSPENDED" ? "Suspend" : action === "REINSTATED" ? "Unsuspend" : action === "ROLE_CHANGED" ? "Change role" : action === "TERMINATED" ? "Terminate" : action === "EXTENDED" ? (employee.employment_type === "INTERN" ? "Extend internship" : "Extend contract") : "Rehire"}
           </h3>
           <div className="form-grid">
-            <label>Effective date<input required type="date" value={effectiveOn} onChange={(event) => setEffectiveOn(event.target.value)} /></label>
+            <label>Effective date<input required type="date" max={companyTransfer ? today() : undefined} value={effectiveOn} onChange={(event) => setEffectiveOn(event.target.value)} /></label>
             {action === "ROLE_CHANGED" ? (
               <label>Reason
                 <select value={reason} onChange={(event) => setReason(event.target.value)}>
@@ -437,6 +468,7 @@ export function LifecycleActions({
                   <option value="DEMOTION">Demotion</option>
                   <option value="TITLE_CHANGE">Job title change</option>
                   <option value="DEPARTMENT_CHANGE">Department change</option>
+                  {onTransferred ? <option value="COMPANY_TRANSFER">Company transfer</option> : null}
                 </select>
               </label>
             ) : action !== "REHIRED" && action !== "EXTENDED" ? (
@@ -504,7 +536,19 @@ export function LifecycleActions({
                 ) : null}
               </>
             ) : null}
-            {action === "ROLE_CHANGED" || action === "REHIRED" ? (
+            {companyTransfer ? <>
+              <label>New company<select required disabled={busy} value={destinationId} onChange={event => {setDestinationId(event.target.value);setDestinationBranchId("");setError(null);}}>
+                <option value="">Select company</option>
+                {availableCompanies.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select></label>
+              <label>New branch<select required disabled={busy} value={destinationBranchId} onChange={event => setDestinationBranchId(event.target.value)}>
+                <option value="">Select branch</option>
+                {destinationBranches.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select></label>
+              <p className="muted" style={{gridColumn:"1 / -1"}}>A linked employee profile is created in the new company and the old profile is closed. Their login and personal details follow them. Payroll, leave, attendance and documents remain with the old company. Configure salary, benefits, deductions, department, job title and supervisors in the new company, and review leave entitlement.</p>
+              <p className="muted" style={{gridColumn:"1 / -1"}}>Complete pending leave, overtime and draft payroll reviews first. Choose a date after existing payroll periods and approved leave. Transfers are immediate and cannot be future-dated.</p>
+              {!availableCompanies.length ? <p role="status">No other active company is available in this workspace. Use the shared workspace address and check the destination company is active.</p> : null}
+            </> : action === "ROLE_CHANGED" || action === "REHIRED" ? (
               <>
                 <label>Department
                   <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
@@ -550,7 +594,7 @@ export function LifecycleActions({
               </>
             ) : null}
             <label style={{ gridColumn: "1 / -1" }}>Note<textarea value={note} onChange={(event) => setNote(event.target.value)} /></label>
-            {ATTACHABLE.has(action) ? (
+            {ATTACHABLE.has(action) && !companyTransfer ? (
               <label style={{ gridColumn: "1 / -1" }}>
                 Attach documents
                 <input

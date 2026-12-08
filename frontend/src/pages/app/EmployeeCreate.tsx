@@ -4,7 +4,6 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { api, apiBlob, apiUpload } from "../../api";
 import { NextOfKinFields } from "../../components/NextOfKinFields";
 import { SupervisorFields } from "../../components/SupervisorFields";
-import CompanyTransfer from "../../components/CompanyTransfer";
 import {
   employeeName,
   nextOfKinError,
@@ -573,7 +572,7 @@ export default function EmployeeCreate() {
             </label>
             <p className="muted" style={{ gridColumn: "1 / -1" }}>
               Country, timezone, and currency come from the branch. Statutory payroll is not entered here.
-              {isEdit ? <> To move this employee to another company, use the <a href="#change-company">Change company</a> section below.</> : null}
+              {isEdit && employeeId ? <> To change company, open the <Link to={`/app/people/${employeeId}`}>employee profile</Link> and use Lifecycle → Change role → Company transfer.</> : null}
             </p>
           </div>
         ) : null}
@@ -630,7 +629,6 @@ export default function EmployeeCreate() {
           </button>
         </div>
       </form>
-      {step === 3 && isEdit && employeeId ? <div id="change-company"><CompanyTransfer key={employeeId} employeeId={employeeId} sourceCompanyId={companyId} busy={busy} setBusy={setBusy} /></div> : null}
     </>
   );
 }

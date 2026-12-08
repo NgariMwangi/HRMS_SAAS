@@ -15,7 +15,7 @@ import { EmptyState, formatDate, ProfileSkeleton, StatusPill } from "../../ui";
 export default function EmployeeProfile() {
   const { employeeId } = useParams();
   const navigate = useNavigate();
-  const { token, user, company, allBranches, notify, hasPermission, isModuleEnabled } = useWorkspace();
+  const { token, user, company, companies, allBranches, setCompanyId, setBranchId, notify, hasPermission, isModuleEnabled } = useWorkspace();
   const canManageOrg = hasPermission("people.manage");
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -210,6 +210,14 @@ export default function EmployeeProfile() {
               departments={departments}
               titles={titles}
               branches={companyBranches}
+              transferCompanies={companies}
+              transferBranches={allBranches}
+              onTransferred={hasPermission("people.manage") ? moved => {
+                setCompanyId(moved.company_id);
+                setBranchId(moved.branch_id);
+                notify("Employee transferred. Review salary, leave entitlement and assignments in the new company.");
+                navigate(`/app/people/${moved.id}`);
+              } : undefined}
               canAct
               onChanged={(result) => {
                 setEmployee(result.employee);

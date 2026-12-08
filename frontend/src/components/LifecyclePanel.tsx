@@ -234,9 +234,41 @@ export function LifecycleActions({
   const [busy, setBusy] = useState(false);
   const [destinationId, setDestinationId] = useState("");
   const [destinationBranchId, setDestinationBranchId] = useState("");
+  const [destinationDepartmentId, setDestinationDepartmentId] = useState("");
+  const [destinationTitleId, setDestinationTitleId] = useState("");
+  const [destinationDepartments, setDestinationDepartments] = useState<Department[]>([]);
+  const [destinationTitles, setDestinationTitles] = useState<JobTitle[]>([]);
+  const [assignmentLoading, setAssignmentLoading] = useState(false);
+  const [assignmentError, setAssignmentError] = useState("");
+  const [preserveServiceDate, setPreserveServiceDate] = useState(true);
+  const [transferTermsMode, setTransferTermsMode] = useState<"KEEP" | "CHANGE">("KEEP");
+  const [transferEmploymentType, setTransferEmploymentType] = useState(employee.employment_type);
+  const [transferPeriodStart, setTransferPeriodStart] = useState("");
+  const [transferPeriodEnd, setTransferPeriodEnd] = useState(employee.date_ended ?? "");
   const companyTransfer = action === "ROLE_CHANGED" && reason === "COMPANY_TRANSFER";
   const availableCompanies = transferCompanies.filter(row => row.id !== employee.company_id && row.status === "ACTIVE");
   const destinationBranches = transferBranches.filter(row => row.company_id === destinationId && row.status === "ACTIVE");
+  const availableTitles = destinationTitles.filter(row => !row.department_id || row.department_id === destinationDepartmentId);
+
+  useEffect(() => {
+    let active = true;
+    setDestinationDepartments([]);
+    setDestinationTitles([]);
+    setAssignmentError("");
+    if (!companyTransfer || !destinationId) {setAssignmentLoading(false);return;}
+    setAssignmentLoading(true);
+    void Promise.all([
+      api<Department[]>(`${apiBase}/departments?company_id=${destinationId}`, {token}),
+      api<JobTitle[]>(`${apiBase}/job-titles?company_id=${destinationId}`, {token}),
+    ]).then(([departmentRows, titleRows]) => {
+      if (active) {
+        setDestinationDepartments(departmentRows.filter(row => row.company_id === destinationId && row.status === "ACTIVE"));
+        setDestinationTitles(titleRows.filter(row => row.company_id === destinationId && row.status === "ACTIVE"));
+      }
+    }).catch((err: Error) => {if(active)setAssignmentError(err.message);})
+      .finally(() => {if(active)setAssignmentLoading(false);});
+    return () => {active = false;};
+  }, [companyTransfer, destinationId, apiBase, token]);
 
   useEffect(() => {
     setDepartmentId(employee.department_id ?? "");
@@ -283,6 +315,13 @@ export function LifecycleActions({
     setRehireMode("SAME_RECORD");
     setDestinationId("");
     setDestinationBranchId("");
+    setDestinationDepartmentId("");
+    setDestinationTitleId("");
+    setPreserveServiceDate(true);
+    setTransferTermsMode("KEEP");
+    setTransferEmploymentType(employee.employment_type);
+    setTransferPeriodStart(employee.employment_period_start_date ?? employee.date_joined ?? "");
+    setTransferPeriodEnd(employee.date_ended ?? "");
   }
 
   function changeEmploymentType(value: string) {
@@ -332,15 +371,28 @@ export function LifecycleActions({
     event.preventDefault();
     if (!action || busy) return;
     if (companyTransfer) {
-      if (!onTransferred || !destinationId || !destinationBranchId) {
-        setError("Choose the new company and branch");
+      if (!onTransferred || !destinationId || !destinationBranchId || !destinationDepartmentId || !destinationTitleId || assignmentLoading || assignmentError) {
+        setError("Choose the new company, branch, department and job title");
         return;
+      }
+      if (transferTermsMode === "CHANGE") {
+        if (REQUIRED_PERIOD_TYPES.has(transferEmploymentType) && (!transferPeriodStart || !transferPeriodEnd)) {
+          setError("Enter the probation or internship start and end dates");
+          return;
+        }
+        if ((transferPeriodStart && transferPeriodStart > effectiveOn) || (transferPeriodEnd && transferPeriodEnd < effectiveOn) || (transferPeriodStart && transferPeriodEnd && transferPeriodEnd < transferPeriodStart)) {
+          setError("Employment dates must cover the transfer date, with the end on or after the start");
+          return;
+        }
       }
       setBusy(true);
       setError(null);
       try {
         const moved = await api<Employee>(`${apiBase}/employees/${employee.id}/transfer-company`, {
-          token, method: "POST", body: JSON.stringify({company_id: destinationId, branch_id: destinationBranchId, effective_on: effectiveOn, note: note.trim() || null}),
+          token, method: "POST", body: JSON.stringify({company_id: destinationId, branch_id: destinationBranchId, department_id: destinationDepartmentId, job_title_id: destinationTitleId, effective_on: effectiveOn, note: note.trim() || null,
+            preserve_service_date: preserveServiceDate, employment_terms_mode: transferTermsMode,
+            ...(transferTermsMode === "CHANGE" ? {employment_type: transferEmploymentType, period_start_on: transferPeriodStart || null, period_end_on: END_DATE_TYPES.has(transferEmploymentType) ? transferPeriodEnd || null : null} : {}),
+          }),
         });
         setAction(null);
         onTransferred(moved);
@@ -537,7 +589,7 @@ export function LifecycleActions({
               </>
             ) : null}
             {companyTransfer ? <>
-              <label>New company<select required disabled={busy} value={destinationId} onChange={event => {setDestinationId(event.target.value);setDestinationBranchId("");setError(null);}}>
+              <label>New company<select required disabled={busy} value={destinationId} onChange={event => {setDestinationId(event.target.value);setDestinationBranchId("");setDestinationDepartmentId("");setDestinationTitleId("");setError(null);}}>
                 <option value="">Select company</option>
                 {availableCompanies.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </select></label>
@@ -545,7 +597,34 @@ export function LifecycleActions({
                 <option value="">Select branch</option>
                 {destinationBranches.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
               </select></label>
-              <p className="muted" style={{gridColumn:"1 / -1"}}>A linked employee profile is created in the new company and the old profile is closed. Their login and personal details follow them. Payroll, leave, attendance and documents remain with the old company. Configure salary, benefits, deductions, department, job title and supervisors in the new company, and review leave entitlement.</p>
+              <label>New department<select required disabled={busy || assignmentLoading || !destinationId} value={destinationDepartmentId} onChange={event => {setDestinationDepartmentId(event.target.value);setDestinationTitleId("");}}>
+                <option value="">Select department</option>
+                {destinationDepartments.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select></label>
+              <label>New job title<select required disabled={busy || assignmentLoading || !destinationDepartmentId} value={destinationTitleId} onChange={event => setDestinationTitleId(event.target.value)}>
+                <option value="">Select job title</option>
+                {availableTitles.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select></label>
+              {assignmentLoading ? <p role="status">Loading destination departments and job titles...</p> : null}
+              {assignmentError ? <p className="error" role="alert">{assignmentError}</p> : null}
+              {destinationId && !assignmentLoading && !assignmentError && (!destinationDepartments.length || !destinationTitles.length) ? <p className="muted">Set up active departments and job titles in the destination company before transferring.</p> : null}
+              <h4 style={{gridColumn:"1 / -1", marginBottom:0}}>Employment terms</h4>
+              <label>Service continuity<select disabled={busy} value={preserveServiceDate ? "CONTINUE" : "RESTART"} onChange={event => setPreserveServiceDate(event.target.value === "CONTINUE")}>
+                <option value="CONTINUE">Keep original service date</option>
+                <option value="RESTART">Restart service from transfer date</option>
+              </select><small className="muted">Service start: {preserveServiceDate ? formatDate(employee.service_start_date ?? employee.date_joined) : formatDate(effectiveOn)}. The new company joining date remains the transfer date for payroll.</small></label>
+              <label>Employment terms<select disabled={busy} value={transferTermsMode} onChange={event => setTransferTermsMode(event.target.value as "KEEP" | "CHANGE")}>
+                <option value="KEEP">Keep current employment terms</option>
+                <option value="CHANGE">Change employment terms</option>
+              </select></label>
+              {transferTermsMode === "KEEP" ? <p className="muted" style={{gridColumn:"1 / -1"}}>Current type: {employee.employment_type.replaceAll("_", " ").toLowerCase()}. Period start: {formatDate(employee.employment_period_start_date ?? employee.date_joined)}. End date: {employee.date_ended ? formatDate(employee.date_ended) : "Not recorded"}. These terms continue in the new company.</p> : <>
+                <label>New employment type<select disabled={busy} value={transferEmploymentType} onChange={event => {setTransferEmploymentType(event.target.value);if(!END_DATE_TYPES.has(event.target.value))setTransferPeriodEnd("");}}>
+                  <option value="FULL_TIME">Full-time</option><option value="CONTRACT">Contract</option><option value="PROBATION">Probation</option><option value="INTERN">Intern</option>
+                </select></label>
+                <label>{transferEmploymentType === "PROBATION" ? "Probation" : transferEmploymentType === "INTERN" ? "Internship" : "Employment period"} start date<input type="date" required={REQUIRED_PERIOD_TYPES.has(transferEmploymentType)} max={effectiveOn} disabled={busy} value={transferPeriodStart} onChange={event => setTransferPeriodStart(event.target.value)} /></label>
+                {END_DATE_TYPES.has(transferEmploymentType) ? <label>{transferEmploymentType === "PROBATION" ? "Probation" : transferEmploymentType === "INTERN" ? "Internship" : "Contract"} end date<input type="date" required={REQUIRED_PERIOD_TYPES.has(transferEmploymentType)} min={effectiveOn} disabled={busy} value={transferPeriodEnd} onChange={event => setTransferPeriodEnd(event.target.value)} /><small className="muted">{transferEmploymentType === "CONTRACT" ? "Optional for an open-ended contract." : "Required when setting new probation or internship terms."}</small></label> : null}
+              </>}
+              <p className="muted" style={{gridColumn:"1 / -1"}}>A linked employee profile is created in the new company with the selected branch, department and job title, and the old profile is closed. Their login and personal details follow them. Payroll, leave, attendance and documents remain with the old company. Configure salary, benefits, deductions and supervisors in the new company, and review leave entitlement.</p>
               <p className="muted" style={{gridColumn:"1 / -1"}}>Complete pending leave, overtime and draft payroll reviews first. Choose a date after existing payroll periods and approved leave. Transfers are immediate and cannot be future-dated.</p>
               {!availableCompanies.length ? <p role="status">No other active company is available in this workspace. Use the shared workspace address and check the destination company is active.</p> : null}
             </> : action === "ROLE_CHANGED" || action === "REHIRED" ? (
@@ -593,7 +672,7 @@ export function LifecycleActions({
                 ) : null}
               </>
             ) : null}
-            <label style={{ gridColumn: "1 / -1" }}>Note<textarea value={note} onChange={(event) => setNote(event.target.value)} /></label>
+            <label style={{ gridColumn: "1 / -1" }}>Note<textarea maxLength={companyTransfer ? 500 : undefined} value={note} onChange={(event) => setNote(event.target.value)} /></label>
             {ATTACHABLE.has(action) && !companyTransfer ? (
               <label style={{ gridColumn: "1 / -1" }}>
                 Attach documents

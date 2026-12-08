@@ -187,6 +187,8 @@ export type Employee = {
   employment_type: string;
   date_joined: string | null;
   date_ended: string | null;
+  service_start_date?: string | null;
+  employment_period_start_date?: string | null;
   has_photo: boolean;
   previous_employee_id?: string | null;
   status: string;

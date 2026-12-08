@@ -18,6 +18,117 @@ async def destination(client, owner, w):
     return company, response.json()
 
 
+@pytest.mark.usefixtures('clean_tenant_tables')
+@pytest.mark.parametrize('preserve', [True, False])
+async def test_transfer_keeps_employment_terms_and_separates_service_from_company_joining_date(client, preserve):
+    w, owner = await workspace(client)
+    person, _, _ = await staff_login(client, owner, w, 'TransferService')
+    today = datetime.now(ZoneInfo('Africa/Nairobi')).date()
+    started, ends = today - timedelta(days=365), today + timedelta(days=90)
+    response = await client.patch(f"/employees/{person['id']}", headers=owner, json=dict(employment_type='CONTRACT', date_joined=started.isoformat(), date_ended=ends.isoformat()))
+    assert response.status_code == 200, response.text
+    company, branch = await destination(client, owner, w)
+    response = await client.post(f"/employees/{person['id']}/transfer-company", headers=owner,
+        json=dict(company_id=company['id'], branch_id=branch['id'], preserve_service_date=preserve))
+    assert response.status_code == 200, response.text
+    moved = response.json()
+    assert moved['date_joined'] == today.isoformat()
+    assert moved['service_start_date'] == (started if preserve else today).isoformat()
+    assert moved['employment_period_start_date'] == started.isoformat()
+    assert moved['date_ended'] == ends.isoformat() and moved['employment_type'] == 'CONTRACT'
+    # A later transfer must retain the first service date, not the last company's joining date.
+    if preserve:
+        third_company = (await client.post('/companies', headers=owner, json={'name':'Third transfer company'})).json()
+        third_branch = (await client.post('/branches', headers=owner, json=dict(company_id=third_company['id'], country_id=w['branch']['country_id'], name='Third office', code='THIRD'))).json()
+        again = await client.post(f"/employees/{moved['id']}/transfer-company", headers=owner, json=dict(company_id=third_company['id'], branch_id=third_branch['id']))
+        assert again.status_code == 200, again.text
+        assert again.json()['service_start_date'] == started.isoformat()
+
+
+@pytest.mark.usefixtures('clean_tenant_tables')
+@pytest.mark.parametrize('new_type', ['PROBATION', 'FULL_TIME'])
+async def test_transfer_can_set_new_probation_or_full_time_terms(client, new_type):
+    w, owner = await workspace(client)
+    person, _, _ = await staff_login(client, owner, w, 'TransferNewTerms')
+    today = datetime.now(ZoneInfo('Africa/Nairobi')).date()
+    old_end, new_end = today + timedelta(days=20), today + timedelta(days=90)
+    await client.patch(f"/employees/{person['id']}", headers=owner, json=dict(employment_type='CONTRACT', date_ended=old_end.isoformat()))
+    company, branch = await destination(client, owner, w)
+    response = await client.post(f"/employees/{person['id']}/transfer-company", headers=owner, json=dict(
+        company_id=company['id'], branch_id=branch['id'], employment_terms_mode='CHANGE', employment_type=new_type,
+        period_start_on=today.isoformat(), period_end_on=new_end.isoformat() if new_type == 'PROBATION' else None))
+    assert response.status_code == 200, response.text
+    moved = response.json()
+    assert moved['employment_type'] == new_type
+    assert moved['employment_period_start_date'] == today.isoformat()
+    assert moved['date_ended'] == (new_end.isoformat() if new_type == 'PROBATION' else None)
+    async with get_session_maker()() as session:
+        event = await session.scalar(select(EmployeeLifecycleEvent).where(EmployeeLifecycleEvent.employee_id == UUID(moved['id']), EmployeeLifecycleEvent.event_type == 'TRANSFERRED'))
+        assert event.employment_type == new_type and event.from_date_ended == old_end
+        assert event.to_date_ended == (new_end if new_type == 'PROBATION' else None)
+        assert 'Employment terms: change' in event.note
+
+
+@pytest.mark.usefixtures('clean_tenant_tables')
+async def test_transfer_rejects_incomplete_and_invalid_new_terms_without_changing_source(client):
+    w, owner = await workspace(client)
+    person, _, _ = await staff_login(client, owner, w, 'TransferInvalidTerms')
+    company, branch = await destination(client, owner, w)
+    today = datetime.now(ZoneInfo('Africa/Nairobi')).date()
+    body = dict(company_id=company['id'], branch_id=branch['id'], employment_terms_mode='CHANGE')
+    for terms in [dict(), dict(employment_type='PROBATION'), dict(employment_type='INTERN', period_start_on=today.isoformat()),
+                  dict(employment_type='CONTRACT', period_end_on=(today-timedelta(days=1)).isoformat()),
+                  dict(employment_type='FULL_TIME', period_end_on=(today+timedelta(days=10)).isoformat()),
+                  dict(employment_type='CONTRACT', period_start_on=(today+timedelta(days=1)).isoformat()),
+                  dict(employment_terms_mode='KEEP', employment_type='PROBATION')]:
+        response = await client.post(f"/employees/{person['id']}/transfer-company", headers=owner, json={**body, **terms})
+        assert response.status_code == 400, response.text
+    assert (await client.get(f"/employees/{person['id']}", headers=owner)).json()['status'] == 'ACTIVE'
+    assert (await client.get('/employees', headers=owner, params={'company_id':company['id']})).json() == []
+
+
+@pytest.mark.usefixtures("clean_tenant_tables")
+async def test_transfer_saves_destination_assignments_and_rejects_invalid_selections(client):
+    w, owner = await workspace(client)
+    person, _, _ = await staff_login(client, owner, w, "TransferAssignments")
+    company, branch = await destination(client, owner, w)
+    async def department(company_id, name, status="ACTIVE"):
+        response = await client.post('/departments', headers=owner, json=dict(company_id=company_id, name=name, status=status))
+        assert response.status_code == 201, response.text
+        return response.json()
+    async def title(company_id, department_id, name, status="ACTIVE"):
+        response = await client.post('/job-titles', headers=owner, json=dict(company_id=company_id, department_id=department_id, name=name, status=status))
+        assert response.status_code == 201, response.text
+        return response.json()
+    new_department = await department(company['id'], 'Destination sales')
+    new_title = await title(company['id'], new_department['id'], 'Sales manager')
+    old_department = await department(w['company']['id'], 'Original sales')
+    old_title = await title(w['company']['id'], old_department['id'], 'Original manager')
+    other_department = await department(company['id'], 'Destination accounts')
+    inactive_department = await department(company['id'], 'Inactive department', 'INACTIVE')
+    inactive_title = await title(company['id'], new_department['id'], 'Inactive title', 'INACTIVE')
+    path = f"/employees/{person['id']}/transfer-company"
+    body = dict(company_id=company['id'], branch_id=branch['id'], department_id=new_department['id'], job_title_id=new_title['id'])
+    for change in [dict(department_id=old_department['id']), dict(job_title_id=old_title['id']),
+                   dict(department_id=other_department['id']), dict(department_id=inactive_department['id']),
+                   dict(job_title_id=inactive_title['id'])]:
+        response = await client.post(path, headers=owner, json={**body, **change})
+        assert response.status_code == 400, response.text
+        assert (await client.get(f"/employees/{person['id']}", headers=owner)).json()['status'] == 'ACTIVE'
+    response = await client.post(path, headers=owner, json=body)
+    assert response.status_code == 200, response.text
+    moved = response.json()
+    assert moved['branch_id'] == branch['id']
+    assert moved['department_id'] == new_department['id']
+    assert moved['job_title_id'] == new_title['id']
+    async with get_session_maker()() as session:
+        event = await session.scalar(select(EmployeeLifecycleEvent).where(
+            EmployeeLifecycleEvent.employee_id == UUID(moved['id']), EmployeeLifecycleEvent.event_type == 'TRANSFERRED'))
+        assert str(event.to_department_id) == new_department['id']
+        assert str(event.to_job_title_id) == new_title['id']
+        assert str(event.to_branch_id) == branch['id']
+
+
 @pytest.mark.usefixtures("clean_tenant_tables")
 async def test_company_transfer_preserves_history_and_login_and_supports_destination_domain(client):
     w, owner = await workspace(client)

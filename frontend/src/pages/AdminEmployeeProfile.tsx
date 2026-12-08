@@ -149,6 +149,8 @@ export default function AdminEmployeeProfile() {
             <div><dt>Job title</dt><dd>{title?.name ?? "—"}</dd></div>
             <div><dt>Employment type</dt><dd>{employee.employment_type.replaceAll("_", " ").toLowerCase()}</dd></div>
             <div><dt>Start date</dt><dd>{formatDate(employee.date_joined)}</dd></div>
+            {employee.service_start_date ? <div><dt>Service start date</dt><dd>{formatDate(employee.service_start_date)}</dd></div> : null}
+            {employee.employment_period_start_date ? <div><dt>Employment period start</dt><dd>{formatDate(employee.employment_period_start_date)}</dd></div> : null}
             {employee.date_ended ? <div><dt>End date</dt><dd>{formatDate(employee.date_ended)}</dd></div> : null}
             <div><dt>Status</dt><dd>{employee.status}</dd></div>
             {employee.status === "SUSPENDED" && suspensionPayText(employee) ? (

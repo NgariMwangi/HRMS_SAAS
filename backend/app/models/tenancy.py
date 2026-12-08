@@ -313,6 +313,8 @@ class Employee(Base):
     )
     date_joined: Mapped[date | None] = mapped_column(Date)
     date_ended: Mapped[date | None] = mapped_column(Date)
+    service_start_date: Mapped[date | None] = mapped_column(Date)
+    employment_period_start_date: Mapped[date | None] = mapped_column(Date)
     photo_content_type: Mapped[str | None] = mapped_column(String(80))
     photo_bytes: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     status: Mapped[str] = mapped_column(String(30), default="ACTIVE", nullable=False)

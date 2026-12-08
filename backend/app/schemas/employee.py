@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_serializer, field_validator
 
@@ -47,6 +48,13 @@ class EmployeeCreate(BaseModel):
 class EmployeeCompanyTransfer(BaseModel):
     company_id: uuid.UUID
     branch_id: uuid.UUID
+    department_id: uuid.UUID | None = None
+    job_title_id: uuid.UUID | None = None
+    preserve_service_date: bool = True
+    employment_terms_mode: Literal['KEEP', 'CHANGE'] = 'KEEP'
+    employment_type: Literal['FULL_TIME', 'CONTRACT', 'INTERN', 'PROBATION'] | None = None
+    period_start_on: date | None = None
+    period_end_on: date | None = None
     effective_on: date | None = None
     note: str | None = Field(default=None, max_length=500)
 
@@ -157,6 +165,8 @@ class EmployeeRead(BaseModel):
     employment_type: str
     date_joined: date | None
     date_ended: date | None
+    service_start_date: date | None = None
+    employment_period_start_date: date | None = None
     has_photo: bool = False
     previous_employee_id: uuid.UUID | None = None
     status: str

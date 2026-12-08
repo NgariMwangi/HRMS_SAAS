@@ -8,7 +8,7 @@ from sqlalchemy.orm import undefer
 from app.models import (Company, Employee, EmployeeNextOfKin, EmployeeSupervisor, LeaveRequest,
                         PayrollPayslip, PayrollRun, User)
 from app.models.workforce_payments import OvertimeRequest
-from app.api.org import branch_for_company, company_for_tenant, next_employee_number
+from app.api.org import branch_for_company, company_for_tenant, next_employee_number, optional_department_for_company, optional_job_title_for_company, require_employment_period
 from app.api.lifecycle import build_event
 
 
@@ -32,12 +32,43 @@ async def transfer_employee(session, employee_id, tenant_id, payload, actor_id=N
     branch = await branch_for_company(session, payload.branch_id, destination.id)
     if branch.status != "ACTIVE":
         raise HTTPException(400, "Choose an active destination branch")
+    department = await optional_department_for_company(session, payload.department_id, destination.id)
+    title = await optional_job_title_for_company(session, payload.job_title_id, destination.id)
+    if department is not None and department.status != "ACTIVE":
+        raise HTTPException(400, "Choose an active destination department")
+    if title is not None and title.status != "ACTIVE":
+        raise HTTPException(400, "Choose an active destination job title")
+    if title is not None and title.department_id is not None and title.department_id != payload.department_id:
+        raise HTTPException(400, "The destination job title does not belong to the selected department")
     today = datetime.now(ZoneInfo("Africa/Nairobi")).date()
     effective = payload.effective_on or today
     if effective > today or (employee.date_joined and effective < employee.date_joined):
         raise HTTPException(400, "Transfer date must be between the employee's start date and today")
-    if employee.employment_type in {"INTERN", "PROBATION", "CONTRACT"} and employee.date_ended and employee.date_ended < effective:
-        raise HTTPException(400, "Update the employment end date before transferring this employee")
+    service_start = (employee.service_start_date or employee.date_joined) if payload.preserve_service_date else effective
+    original_period_end = employee.date_ended
+    if payload.employment_terms_mode == 'KEEP':
+        if payload.employment_type is not None or payload.period_start_on is not None or payload.period_end_on is not None:
+            raise HTTPException(400, "Choose Change terms to enter new employment terms")
+        employment_type = employee.employment_type
+        period_start = employee.employment_period_start_date or employee.date_joined
+        period_end = employee.date_ended
+    else:
+        if payload.employment_type is None:
+            raise HTTPException(400, "Choose the employment type for the new company")
+        employment_type = payload.employment_type
+        period_start = payload.period_start_on or effective
+        period_end = payload.period_end_on
+        if employment_type == 'FULL_TIME' and period_end is not None:
+            raise HTTPException(400, "Full-time employment does not have a probation or contract end date")
+        if employment_type in {'INTERN', 'PROBATION'} and payload.period_start_on is None:
+            raise HTTPException(400, "Enter the internship or probation start date")
+        require_employment_period(employment_type, period_start, period_end)
+    if period_start is not None and period_start > effective:
+        raise HTTPException(400, "The employment period must start on or before the transfer date")
+    if period_end is not None and period_end < effective:
+        raise HTTPException(400, "The employment end date is before the transfer date. Choose Change terms and enter valid terms")
+    if period_start is not None and period_end is not None and period_end < period_start:
+        raise HTTPException(400, "Employment end date must be on or after its start date")
     pending = await session.scalar(select(LeaveRequest.id).where(LeaveRequest.employee_id == employee.id,
         LeaveRequest.status.in_(("PENDING_HR", "PENDING_SUPERVISOR"))).limit(1))
     if pending:
@@ -54,12 +85,14 @@ async def transfer_employee(session, employee_id, tenant_id, payload, actor_id=N
     if overtime:
         raise HTTPException(409, "Review pending overtime requests before transferring")
     fields = ["first_name", "other_names", "last_name", "date_of_birth", "id_number", "pin_number", "nssf_no", "shif_no",
-              "email", "personal_email", "phone", "other_phone", "employment_type", "photo_bytes", "photo_content_type",
+              "email", "personal_email", "phone", "other_phone", "photo_bytes", "photo_content_type",
               "bank_name", "bank_branch", "bank_account_number", "bank_code", "swift_code", "prorate_payroll",
               "suspension_pay_treatment", "suspension_pay_deduction_percent"]
     new_employee = Employee(**{field: getattr(employee, field) for field in fields}, company_id=destination.id,
-        branch_id=branch.id, employee_number=await next_employee_number(session, destination.id), department_id=None, job_title_id=None,
-        date_joined=effective, date_ended=employee.date_ended, status=employee.status, previous_employee_id=employee.id)
+        branch_id=branch.id, employee_number=await next_employee_number(session, destination.id), department_id=payload.department_id, job_title_id=payload.job_title_id,
+        date_joined=effective, date_ended=period_end, employment_type=employment_type,
+        service_start_date=service_start, employment_period_start_date=period_start,
+        status=employee.status, previous_employee_id=employee.id)
     session.add(new_employee)
     try:
         await session.flush()
@@ -78,11 +111,15 @@ async def transfer_employee(session, employee_id, tenant_id, payload, actor_id=N
     # Reporting duties do not follow a supervisor to a different company.
     await session.execute(delete(EmployeeSupervisor).where(EmployeeSupervisor.supervisor_id == employee.id))
     note = f"Company transfer: {old_company.name} to {destination.name}. Historical payroll and leave remain in the original company."
+    note += f" Service: {'continued' if payload.preserve_service_date else 'restarted'}, start {service_start or 'not recorded'}. Employment terms: {payload.employment_terms_mode.lower()}, {employment_type}, period {period_start or 'not recorded'} to {period_end or 'open-ended'}."
     if payload.note:
         note += f" {payload.note}"
     session.add(build_event(employee, "TRANSFERRED", reason="OUT", effective_on=effective, note=note,
-        created_by=actor_id, related_employee_id=new_employee.id, from_branch_id=employee.branch_id))
+        created_by=actor_id, related_employee_id=new_employee.id, from_branch_id=employee.branch_id,
+        from_department_id=employee.department_id, from_job_title_id=employee.job_title_id))
     session.add(build_event(new_employee, "TRANSFERRED", reason="IN", effective_on=effective, note=note,
-        created_by=actor_id, related_employee_id=employee.id, to_branch_id=new_employee.branch_id))
+        created_by=actor_id, related_employee_id=employee.id, to_branch_id=new_employee.branch_id,
+        to_department_id=new_employee.department_id, to_job_title_id=new_employee.job_title_id,
+        employment_type=employment_type, from_date_ended=original_period_end, to_date_ended=period_end))
     await session.flush()
     return new_employee

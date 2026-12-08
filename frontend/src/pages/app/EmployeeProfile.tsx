@@ -133,6 +133,8 @@ export default function EmployeeProfile() {
             <div><dt>Branch</dt><dd>{site?.name ?? "—"}</dd></div>
             <div><dt>Type</dt><dd>{employee.employment_type.replaceAll("_", " ").toLowerCase()}</dd></div>
             <div><dt>Start date</dt><dd>{formatDate(employee.date_joined)}</dd></div>
+            {employee.service_start_date ? <div><dt>Service start date</dt><dd>{formatDate(employee.service_start_date)}</dd></div> : null}
+            {employee.employment_period_start_date ? <div><dt>Employment period start</dt><dd>{formatDate(employee.employment_period_start_date)}</dd></div> : null}
             {employee.status === "SUSPENDED" && suspensionPayText(employee) ? (
               <div><dt>Pay during suspension</dt><dd>{suspensionPayText(employee)}</dd></div>
             ) : null}

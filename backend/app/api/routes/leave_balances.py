@@ -29,6 +29,7 @@ def _read(row) -> LeaveBalanceRead:
         unlimited=row.unlimited,
         entitled=row.entitled,
         extra=row.extra,
+        transferred=row.transferred,
         used=row.used,
         pending=row.pending,
         remaining=row.remaining,

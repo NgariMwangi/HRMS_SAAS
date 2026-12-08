@@ -168,6 +168,7 @@ export function LeaveBalances({
                 <th>Type</th>
                 <th>Entitled</th>
                 <th>Extra</th>
+                <th>Carried from previous company</th>
                 <th>Used</th>
                 <th>Pending</th>
                 <th>Remaining</th>
@@ -182,6 +183,7 @@ export function LeaveBalances({
                     <td>{row.leave_type_name}{row.accrued ? <div className="muted">Accrued</div> : null}</td>
                     <td>{formatLeaveDays(row.entitled, row.unlimited)}</td>
                     <td>{formatLeaveDays(row.extra)}</td>
+                    <td>{formatLeaveDays(row.transferred ?? 0)}</td>
                     <td>{formatLeaveDays(row.used)}</td>
                     <td>{formatLeaveDays(row.pending)}</td>
                     <td>{formatLeaveDays(row.remaining, row.unlimited)}</td>
@@ -192,7 +194,7 @@ export function LeaveBalances({
                     </td>
                   </tr>
                   {editing && editing.employee_id === row.employee_id && editing.leave_type_id === row.leave_type_id && !phoneList ? (
-                    <tr className="titles-inline-form"><td colSpan={employeeId ? 7 : 8}>{form}</td></tr>
+                    <tr className="titles-inline-form"><td colSpan={employeeId ? 8 : 9}>{form}</td></tr>
                   ) : null}
                 </Fragment>
               ))}
@@ -213,7 +215,7 @@ export function LeaveBalances({
                     </div>
                   </div>
                   <div className="muted">
-                    Entitled {formatLeaveDays(row.entitled, row.unlimited)} · Extra {formatLeaveDays(row.extra)} · Used {formatLeaveDays(row.used)} · Pending {formatLeaveDays(row.pending)}
+                    Entitled {formatLeaveDays(row.entitled, row.unlimited)} · Extra {formatLeaveDays(row.extra)} · Carried {formatLeaveDays(row.transferred ?? 0)} · Used {formatLeaveDays(row.used)} · Pending {formatLeaveDays(row.pending)}
                   </div>
                   {canManageHr ? (
                     <div className="row-actions">

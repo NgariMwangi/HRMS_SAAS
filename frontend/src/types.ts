@@ -571,6 +571,7 @@ export type LeaveBalance = {
   unlimited: boolean;
   entitled: string | number;
   extra: string | number;
+  transferred?: string | number;
   used: string | number;
   pending: string | number;
   remaining: string | number | null;

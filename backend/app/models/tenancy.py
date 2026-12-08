@@ -673,6 +673,11 @@ class LeaveBalance(Base):
     )
     year: Mapped[int] = mapped_column(Integer, nullable=False)
     extra_days: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False, default=Decimal("0"))
+    transferred_days: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    transfer_on: Mapped[date | None] = mapped_column(Date)
+    accrual_start_on: Mapped[date | None] = mapped_column(Date)
+    entitlement_at_transfer: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    closed_on: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()

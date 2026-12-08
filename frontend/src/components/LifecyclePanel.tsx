@@ -240,11 +240,12 @@ export function LifecycleActions({
   const [destinationTitles, setDestinationTitles] = useState<JobTitle[]>([]);
   const [assignmentLoading, setAssignmentLoading] = useState(false);
   const [assignmentError, setAssignmentError] = useState("");
-  const [preserveServiceDate, setPreserveServiceDate] = useState(true);
-  const [transferTermsMode, setTransferTermsMode] = useState<"KEEP" | "CHANGE">("KEEP");
   const [transferEmploymentType, setTransferEmploymentType] = useState(employee.employment_type);
   const [transferPeriodStart, setTransferPeriodStart] = useState("");
   const [transferPeriodEnd, setTransferPeriodEnd] = useState(employee.date_ended ?? "");
+  const transferTermsChanged = transferEmploymentType !== employee.employment_type
+    || transferPeriodStart !== (employee.employment_period_start_date ?? employee.date_joined ?? "")
+    || transferPeriodEnd !== (employee.date_ended ?? "");
   const companyTransfer = action === "ROLE_CHANGED" && reason === "COMPANY_TRANSFER";
   const availableCompanies = transferCompanies.filter(row => row.id !== employee.company_id && row.status === "ACTIVE");
   const destinationBranches = transferBranches.filter(row => row.company_id === destinationId && row.status === "ACTIVE");
@@ -317,8 +318,6 @@ export function LifecycleActions({
     setDestinationBranchId("");
     setDestinationDepartmentId("");
     setDestinationTitleId("");
-    setPreserveServiceDate(true);
-    setTransferTermsMode("KEEP");
     setTransferEmploymentType(employee.employment_type);
     setTransferPeriodStart(employee.employment_period_start_date ?? employee.date_joined ?? "");
     setTransferPeriodEnd(employee.date_ended ?? "");
@@ -375,7 +374,7 @@ export function LifecycleActions({
         setError("Choose the new company, branch, department and job title");
         return;
       }
-      if (transferTermsMode === "CHANGE") {
+      if (transferTermsChanged) {
         if (REQUIRED_PERIOD_TYPES.has(transferEmploymentType) && (!transferPeriodStart || !transferPeriodEnd)) {
           setError("Enter the probation or internship start and end dates");
           return;
@@ -390,8 +389,8 @@ export function LifecycleActions({
       try {
         const moved = await api<Employee>(`${apiBase}/employees/${employee.id}/transfer-company`, {
           token, method: "POST", body: JSON.stringify({company_id: destinationId, branch_id: destinationBranchId, department_id: destinationDepartmentId, job_title_id: destinationTitleId, effective_on: effectiveOn, note: note.trim() || null,
-            preserve_service_date: preserveServiceDate, employment_terms_mode: transferTermsMode,
-            ...(transferTermsMode === "CHANGE" ? {employment_type: transferEmploymentType, period_start_on: transferPeriodStart || null, period_end_on: END_DATE_TYPES.has(transferEmploymentType) ? transferPeriodEnd || null : null} : {}),
+            employment_terms_mode: transferTermsChanged ? "CHANGE" : "KEEP",
+            ...(transferTermsChanged ? {employment_type: transferEmploymentType, period_start_on: transferPeriodStart || null, period_end_on: END_DATE_TYPES.has(transferEmploymentType) ? transferPeriodEnd || null : null} : {}),
           }),
         });
         setAction(null);
@@ -608,23 +607,14 @@ export function LifecycleActions({
               {assignmentLoading ? <p role="status">Loading destination departments and job titles...</p> : null}
               {assignmentError ? <p className="error" role="alert">{assignmentError}</p> : null}
               {destinationId && !assignmentLoading && !assignmentError && (!destinationDepartments.length || !destinationTitles.length) ? <p className="muted">Set up active departments and job titles in the destination company before transferring.</p> : null}
-              <h4 style={{gridColumn:"1 / -1", marginBottom:0}}>Employment terms</h4>
-              <label>Service continuity<select disabled={busy} value={preserveServiceDate ? "CONTINUE" : "RESTART"} onChange={event => setPreserveServiceDate(event.target.value === "CONTINUE")}>
-                <option value="CONTINUE">Keep original service date</option>
-                <option value="RESTART">Restart service from transfer date</option>
-              </select><small className="muted">Service start: {preserveServiceDate ? formatDate(employee.service_start_date ?? employee.date_joined) : formatDate(effectiveOn)}. The new company joining date remains the transfer date for payroll.</small></label>
-              <label>Employment terms<select disabled={busy} value={transferTermsMode} onChange={event => setTransferTermsMode(event.target.value as "KEEP" | "CHANGE")}>
-                <option value="KEEP">Keep current employment terms</option>
-                <option value="CHANGE">Change employment terms</option>
-              </select></label>
-              {transferTermsMode === "KEEP" ? <p className="muted" style={{gridColumn:"1 / -1"}}>Current type: {employee.employment_type.replaceAll("_", " ").toLowerCase()}. Period start: {formatDate(employee.employment_period_start_date ?? employee.date_joined)}. End date: {employee.date_ended ? formatDate(employee.date_ended) : "Not recorded"}. These terms continue in the new company.</p> : <>
-                <label>New employment type<select disabled={busy} value={transferEmploymentType} onChange={event => {setTransferEmploymentType(event.target.value);if(!END_DATE_TYPES.has(event.target.value))setTransferPeriodEnd("");}}>
+                <label>Employment type<select disabled={busy} value={transferEmploymentType} onChange={event => {setTransferEmploymentType(event.target.value);if(!END_DATE_TYPES.has(event.target.value))setTransferPeriodEnd("");setError(null);}}>
                   <option value="FULL_TIME">Full-time</option><option value="CONTRACT">Contract</option><option value="PROBATION">Probation</option><option value="INTERN">Intern</option>
                 </select></label>
-                <label>{transferEmploymentType === "PROBATION" ? "Probation" : transferEmploymentType === "INTERN" ? "Internship" : "Employment period"} start date<input type="date" required={REQUIRED_PERIOD_TYPES.has(transferEmploymentType)} max={effectiveOn} disabled={busy} value={transferPeriodStart} onChange={event => setTransferPeriodStart(event.target.value)} /></label>
-                {END_DATE_TYPES.has(transferEmploymentType) ? <label>{transferEmploymentType === "PROBATION" ? "Probation" : transferEmploymentType === "INTERN" ? "Internship" : "Contract"} end date<input type="date" required={REQUIRED_PERIOD_TYPES.has(transferEmploymentType)} min={effectiveOn} disabled={busy} value={transferPeriodEnd} onChange={event => setTransferPeriodEnd(event.target.value)} /><small className="muted">{transferEmploymentType === "CONTRACT" ? "Optional for an open-ended contract." : "Required when setting new probation or internship terms."}</small></label> : null}
-              </>}
-              <p className="muted" style={{gridColumn:"1 / -1"}}>A linked employee profile is created in the new company with the selected branch, department and job title, and the old profile is closed. Their login and personal details follow them. Payroll, leave, attendance and documents remain with the old company. Configure salary, benefits, deductions and supervisors in the new company, and review leave entitlement.</p>
+                {END_DATE_TYPES.has(transferEmploymentType) ? <>
+                  <label>{transferEmploymentType === "PROBATION" ? "Probation" : transferEmploymentType === "INTERN" ? "Internship" : "Contract"} start date<input type="date" required={transferTermsChanged && REQUIRED_PERIOD_TYPES.has(transferEmploymentType)} max={effectiveOn} disabled={busy} value={transferPeriodStart} onChange={event => setTransferPeriodStart(event.target.value)} /></label>
+                  <label>{transferEmploymentType === "PROBATION" ? "Probation" : transferEmploymentType === "INTERN" ? "Internship" : "Contract"} end date<input type="date" required={transferTermsChanged && REQUIRED_PERIOD_TYPES.has(transferEmploymentType)} min={effectiveOn} disabled={busy} value={transferPeriodEnd} onChange={event => setTransferPeriodEnd(event.target.value)} /><small className="muted">{transferEmploymentType === "CONTRACT" ? "Optional for an open-ended contract." : "Required when changing probation or internship details."}</small></label>
+                </> : null}
+              <p className="muted" style={{gridColumn:"1 / -1"}}>A linked employee profile is created in the new company with the selected branch, department and job title, and the old profile is closed. Their login and personal details follow them. Remaining leave days are carried to matching leave types in the new company, with accrual continuing under its country policies. Previous leave applications, payroll, attendance and documents stay in the old company. Configure salary, benefits, deductions and supervisors in the new company.</p>
               <p className="muted" style={{gridColumn:"1 / -1"}}>Complete pending leave, overtime and draft payroll reviews first. Choose a date after existing payroll periods and approved leave. Transfers are immediate and cannot be future-dated.</p>
               {!availableCompanies.length ? <p role="status">No other active company is available in this workspace. Use the shared workspace address and check the destination company is active.</p> : null}
             </> : action === "ROLE_CHANGED" || action === "REHIRED" ? (

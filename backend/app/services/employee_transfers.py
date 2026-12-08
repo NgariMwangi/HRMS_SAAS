@@ -98,6 +98,8 @@ async def transfer_employee(session, employee_id, tenant_id, payload, actor_id=N
         await session.flush()
     except IntegrityError as exc:
         raise HTTPException(409, "The destination company already has a record with this employee's email or statutory identifiers") from exc
+    from app.services.leave_transfers import carry_leave
+    carried_leave = await carry_leave(session, employee, new_employee, effective)
     # The same account/password now signs in to the new employment record.
     logins = (await session.scalars(select(User).where(User.employee_id == employee.id, User.tenant_id == tenant_id).with_for_update())).all()
     for login in logins:
@@ -111,6 +113,7 @@ async def transfer_employee(session, employee_id, tenant_id, payload, actor_id=N
     # Reporting duties do not follow a supervisor to a different company.
     await session.execute(delete(EmployeeSupervisor).where(EmployeeSupervisor.supervisor_id == employee.id))
     note = f"Company transfer: {old_company.name} to {destination.name}. Historical payroll and leave remain in the original company."
+    note += ' Leave balances carried: ' + ('; '.join(carried_leave) if carried_leave else 'no finite balances to carry') + '.'
     note += f" Service: {'continued' if payload.preserve_service_date else 'restarted'}, start {service_start or 'not recorded'}. Employment terms: {payload.employment_terms_mode.lower()}, {employment_type}, period {period_start or 'not recorded'} to {period_end or 'open-ended'}."
     if payload.note:
         note += f" {payload.note}"

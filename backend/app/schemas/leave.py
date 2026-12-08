@@ -143,6 +143,7 @@ class LeaveBalanceRead(BaseModel):
     unlimited: bool
     entitled: Decimal
     extra: Decimal
+    transferred: Decimal = Decimal('0')
     used: Decimal
     pending: Decimal
     remaining: Decimal | None

@@ -72,6 +72,7 @@ class BalanceSnapshot:
     used: Decimal
     pending: Decimal
     remaining: Decimal | None
+    transferred: Decimal = Decimal('0')
 
 
 def _person_name(row: Employee) -> str:
@@ -86,13 +87,24 @@ def snapshot(
     used: Decimal,
     pending: Decimal,
     as_of: date,
+    account: LeaveBalance | None = None,
 ) -> BalanceSnapshot:
     unlimited = (not leave_type.accrued) and Decimal(leave_type.days) <= 0
-    entitled = Decimal("0") if unlimited else entitled_days(leave_type, employee.date_joined, year, as_of)
+    if account is not None and account.closed_on is not None:
+        as_of = min(as_of, account.closed_on)
+    joined = account.accrual_start_on if account is not None and account.transfer_on is not None else employee.date_joined
+    entitled = Decimal("0") if unlimited else entitled_days(leave_type, joined, year, as_of)
+    transferred = Decimal('0')
+    if account is not None and account.transfer_on is not None and not unlimited:
+        if as_of < account.transfer_on:
+            entitled = Decimal('0')
+        else:
+            entitled = max(Decimal('0'), entitled - Decimal(account.entitlement_at_transfer or 0))
+            transferred = _money(Decimal(account.transferred_days or 0))
     extra = _money(extra)
     used = _money(used)
     pending = _money(pending)
-    remaining = None if unlimited else _money(entitled + extra - used - pending)
+    remaining = None if unlimited else _money(entitled + extra + transferred - used - pending)
     return BalanceSnapshot(
         employee_id=employee.id,
         employee_name=_person_name(employee),
@@ -107,6 +119,7 @@ def snapshot(
         used=used,
         pending=pending,
         remaining=remaining,
+        transferred=transferred,
     )
 
 
@@ -161,8 +174,10 @@ async def balance_for(
     from app.services.leave_country import for_employee
     leave_type = await for_employee(session, leave_type, employee)
     used, pending = await request_totals(session, employee.id, leave_type.id, year)
-    extra = await extra_days(session, employee.id, leave_type.id, year)
-    return snapshot(employee, leave_type, year, extra, used, pending, as_of or date.today())
+    account = await session.scalar(select(LeaveBalance).where(LeaveBalance.employee_id == employee.id,
+        LeaveBalance.leave_type_id == leave_type.id, LeaveBalance.year == year))
+    extra = Decimal(account.extra_days) if account is not None else Decimal('0')
+    return snapshot(employee, leave_type, year, extra, used, pending, as_of or date.today(), account)
 
 
 def as_of_for_year(year: int, today: date | None = None) -> date:

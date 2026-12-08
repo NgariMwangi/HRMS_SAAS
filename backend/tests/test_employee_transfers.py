@@ -15,6 +15,7 @@ async def destination(client, owner, w):
     company = (await client.post("/companies", headers=owner, json={"name": "Transfer destination"})).json()
     response = await client.post("/branches", headers=owner, json={"company_id": company["id"], "country_id": w["branch"]["country_id"], "name": "Destination office", "code": "DEST"})
     assert response.status_code == 201, response.text
+    await _leave_type(client, owner, company['id'])
     return company, response.json()
 
 
@@ -40,6 +41,7 @@ async def test_transfer_keeps_employment_terms_and_separates_service_from_compan
     if preserve:
         third_company = (await client.post('/companies', headers=owner, json={'name':'Third transfer company'})).json()
         third_branch = (await client.post('/branches', headers=owner, json=dict(company_id=third_company['id'], country_id=w['branch']['country_id'], name='Third office', code='THIRD'))).json()
+        await _leave_type(client, owner, third_company['id'])
         again = await client.post(f"/employees/{moved['id']}/transfer-company", headers=owner, json=dict(company_id=third_company['id'], branch_id=third_branch['id']))
         assert again.status_code == 200, again.text
         assert again.json()['service_start_date'] == started.isoformat()

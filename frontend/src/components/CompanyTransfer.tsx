@@ -27,7 +27,10 @@ export default function CompanyTransfer({ employeeId, sourceCompanyId, busy, set
     } catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
-  if (!available.length) return null;
+  if (!available.length) return <Card title="Change company" padded>
+    <p>No other active company is available to your account in this workspace.</p>
+    <p className="muted">Sign in as the workspace owner using the shared workspace address, and check that the destination company is active and has an active branch.</p>
+  </Card>;
   return <Card title="Change company" padded>
     <form onSubmit={transfer}>
       <p>Choose the employee’s new company and branch. Their login, personal information, bank details, photo, and emergency contacts follow the new profile.</p>

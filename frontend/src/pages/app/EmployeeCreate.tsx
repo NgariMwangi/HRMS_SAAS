@@ -559,6 +559,10 @@ export default function EmployeeCreate() {
         {step === 3 ? (
           <div className="form-grid">
             <label>
+              Current company
+              <input value={company?.name ?? ""} readOnly />
+            </label>
+            <label>
               Branch <span className="req">*</span>
               <select required={step === 3} {...bind("branch_id")}>
                 <option value="">Select</option>
@@ -569,6 +573,7 @@ export default function EmployeeCreate() {
             </label>
             <p className="muted" style={{ gridColumn: "1 / -1" }}>
               Country, timezone, and currency come from the branch. Statutory payroll is not entered here.
+              {isEdit ? <> To move this employee to another company, use the <a href="#change-company">Change company</a> section below.</> : null}
             </p>
           </div>
         ) : null}
@@ -625,7 +630,7 @@ export default function EmployeeCreate() {
           </button>
         </div>
       </form>
-      {step === 3 && isEdit && employeeId ? <CompanyTransfer key={employeeId} employeeId={employeeId} sourceCompanyId={companyId} busy={busy} setBusy={setBusy} /> : null}
+      {step === 3 && isEdit && employeeId ? <div id="change-company"><CompanyTransfer key={employeeId} employeeId={employeeId} sourceCompanyId={companyId} busy={busy} setBusy={setBusy} /></div> : null}
     </>
   );
 }

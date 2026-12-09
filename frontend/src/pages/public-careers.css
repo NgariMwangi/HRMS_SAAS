@@ -1,4 +1,4 @@
-.public-careers { max-width: 1240px; margin: 0 auto; padding: 24px 24px 64px; color: var(--ink); }
+.public-careers { max-width: 960px; margin: 0 auto; padding: 24px 24px 64px; color: var(--ink); }
 .careers-nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 0 24px; font-size: .95rem; }
 .careers-nav strong { font-size: 1.15rem; }
 .careers-hero { padding: 36px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface, var(--input)); margin-bottom: 28px; }
@@ -8,7 +8,8 @@
 .careers-hero h1 { font-size: clamp(1.9rem, 4vw, 2.8rem); line-height: 1.2; margin: 0 0 22px; overflow-wrap: anywhere; }
 .careers-facts { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
 .careers-facts span { padding: 7px 12px; background: var(--hover); border-radius: 7px; color: var(--muted); font-size: .85rem; }
-.careers-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); gap: 28px; align-items: start; }
+.careers-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.careers-bottom-apply { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--line); }
 .careers-layout > .card + .card { margin-top: 0; }
 .public-careers fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .careers-description, .careers-application { padding: 30px; min-width: 0; }

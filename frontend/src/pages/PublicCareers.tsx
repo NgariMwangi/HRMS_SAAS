@@ -26,6 +26,7 @@ export default function PublicCareers({tracking = false}: {tracking?: boolean}) 
   const [details, setDetails] = useState<Details>(blank);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [cv, setCv] = useState<File | null>(null);
+  const [showApplication, setShowApplication] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -40,6 +41,15 @@ export default function PublicCareers({tracking = false}: {tracking?: boolean}) 
     void task.catch((e: Error) => {if (active) setError(e.message);}).finally(() => {if (active) setLoading(false);});
     return () => {active = false; meta.remove();};
   }, [jobId, tracking, token, credentials]);
+
+  function openApplication() {
+    setShowApplication(true);
+    window.requestAnimationFrame(() => {
+      const section = document.getElementById("application");
+      section?.scrollIntoView({behavior: "smooth", block: "start"});
+      section?.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus({preventScroll: true});
+    });
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
@@ -81,12 +91,12 @@ export default function PublicCareers({tracking = false}: {tracking?: boolean}) 
           <div className="careers-company">{job.logo_data_url && <img src={job.logo_data_url} alt={job.company} />}<span>{job.company}</span></div>
           <p className="careers-eyebrow">JOIN OUR TEAM</p><h1>{job.title}</h1>
           <div className="careers-facts"><span>{job.location || "Location not specified"}</span><span>{job.employment_type.replaceAll("_", " ")}</span><span>Closing date: {job.closing_date ? formatDate(job.closing_date) : "Not specified"}</span></div>
-          <a className="btn" href="#application">{job.accepting ? "Apply for this role" : "View application information"}</a>
+          <button className="btn" type="button" disabled={!job.accepting} aria-expanded={showApplication} aria-controls="application" onClick={openApplication}>{job.accepting ? "Apply for this role" : "Applications closed"}</button>
         </header>
-        <div className="careers-layout"><article className="card careers-description"><h2>About the role</h2><RichText value={job.description} />{job.requirements && <section className="careers-requirements"><h2>What we are looking for</h2><RichText value={job.requirements} /></section>}</article>
-        <section id="application" className="card careers-application"><p className="careers-eyebrow">YOUR NEXT OPPORTUNITY</p><h2>Apply for this position</h2><p className="muted">Share your details, {documentLabel.toLowerCase()} and cover letter. No account is needed.</p>
+        <div className="careers-layout"><article className="card careers-description"><h2>About the role</h2><RichText value={job.description} />{job.requirements && <section className="careers-requirements"><h2>What we are looking for</h2><RichText value={job.requirements} /></section>}<div className="careers-bottom-apply"><button className="btn" type="button" disabled={!job.accepting} aria-expanded={showApplication} aria-controls="application" onClick={openApplication}>{job.accepting ? "Apply for this role" : "Applications closed"}</button></div></article>
+        {showApplication && <section id="application" className="card careers-application"><p className="careers-eyebrow">YOUR NEXT OPPORTUNITY</p><h2>Apply for this position</h2><p className="muted">Share your details, {documentLabel.toLowerCase()} and cover letter. No account is needed.</p>
           {!job.accepting ? <div className="careers-notice">This vacancy is no longer accepting applications.</div> : message ? <div className="careers-notice" role="status"><h3>Thank you for applying</h3><p>{message}</p><Link to="/careers/track">Track your application</Link></div> : <form onSubmit={submit}><fieldset disabled={busy}>{fields}<label className="careers-consent"><input type="checkbox" required /><span>I agree to share my details and application documents with {job.company} for recruitment.</span></label>{error && <p className="error" role="alert">{error}</p>}<button className="btn careers-submit" disabled={busy}>{busy ? "Submitting..." : "Submit application"}</button><p className="careers-email-note">You will receive an email with your application ID and private tracking link.</p></fieldset></form>}
-        </section></div></>}
+        </section>}</div></>}
 
       {tracking && <section className="card card-pad"><h1>Track your application</h1>{application ? <><p>{application.company} · {application.title}</p><p>Application ID: <strong style={{overflowWrap: "anywhere"}}>{application.application_id}</strong></p><p>Applied {formatDate(application.applied_at)}</p><p>Current stage: <StatusPill value={application.stage} /></p><p className="muted">Your status updates here as the recruitment team reviews your application.</p>
         {editing ? <form onSubmit={submit}><fieldset disabled={busy}>{fields}<div className="actions"><button className="btn">Save changes</button><button type="button" className="btn ghost" onClick={() => {setEditing(false); setDetails(application.details); setCv(null); setCoverFile(null);}}>Cancel</button></div></fieldset></form> : <><h2>Your submission</h2><p>{application.details.first_name} {application.details.last_name}<br />{application.details.email}<br />{application.details.phone}</p><p style={{whiteSpace: "pre-wrap"}}>{application.details.cover_letter}</p><p>{documentLabel}: {application.cv_name}</p><p>Cover letter: {application.cover_letter_name || "Not uploaded"}</p>{application.editable ? <button type="button" className="btn" onClick={() => setEditing(true)}>Edit application</button> : <p className="muted">Editing is currently closed. Contact the recruitment team if you need a correction.</p>}</>}

@@ -113,7 +113,7 @@ async def read_cv(file):
     ext = name.rsplit('.', 1)[-1].lower()
     types = {'pdf': 'application/pdf', 'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
     if not content or len(content) > 10 * 1024 * 1024 or ext not in types or (ext == 'pdf' and not content.startswith(b'%PDF-')) or (ext == 'docx' and not content.startswith(b'PK')):
-        raise HTTPException(400, 'Upload a PDF or Word (.docx) CV up to 10 MB.')
+        raise HTTPException(400, 'Upload a PDF or Word (.docx) document up to 10 MB.')
     return name, types[ext], content
 
 
@@ -145,17 +145,20 @@ async def public_job(job_id: uuid.UUID, request: Request, response: Response, se
     job, company = await scoped_job(session, request, job_id)
     if not job.public_enabled:
         raise HTTPException(404, 'Vacancy not found')
-    return dict(id=job.id, title=job.title, company=company.name, logo_data_url=company.logo_data_url, theme_color=company.theme_color, description=job.description, requirements=job.requirements, location=job.location, employment_type=job.employment_type, closing_date=job.closing_date, accepting=accepting(job))
+    return dict(id=job.id, title=job.title, company=company.name, logo_data_url=company.logo_data_url, theme_color=company.theme_color, description=job.description, requirements=job.requirements, location=job.location, employment_type=job.employment_type, closing_date=job.closing_date, application_document_type=job.application_document_type, accepting=accepting(job))
 
 
 @router.post('/public/jobs/{job_id}/apply')
-async def public_apply(job_id: uuid.UUID, request: Request, background: BackgroundTasks, response: Response, first_name: str = Form(..., max_length=100), last_name: str = Form(..., max_length=100), email: EmailStr = Form(...), phone: str = Form('', max_length=50), cover_letter: str = Form('', max_length=10000), cv: UploadFile = File(...), session=Session):
+async def public_apply(job_id: uuid.UUID, request: Request, background: BackgroundTasks, response: Response, first_name: str = Form(..., max_length=100), last_name: str = Form(..., max_length=100), email: EmailStr = Form(...), phone: str = Form('', max_length=50), cover_letter: str = Form('', max_length=10000), cv: UploadFile = File(...), cover_letter_file: UploadFile = File(...), session=Session):
     response.headers['Cache-Control'] = 'no-store'
     email_settings()
     data = validated_details(first_name=first_name, last_name=last_name, email=email.lower(), phone=phone, cover_letter=cover_letter)
     await scoped_job(session, request, job_id)
     await throttle(session, request, data['email'])
     cv_data = await read_cv(cv)
+    cover_data = await read_cv(cover_letter_file)
+    if not cover_data:
+        raise HTTPException(400, 'Upload your cover letter.')
     if not cv_data:
         raise HTTPException(400, 'Upload your CV.')
     job, _ = await scoped_job(session, request, job_id, lock=True)
@@ -173,7 +176,7 @@ async def public_apply(job_id: uuid.UUID, request: Request, background: Backgrou
             prepare_mail(background, request, application, job, application.applicant_data, False)
         await session.commit()
         return dict(message='Check your email for your application ID and private tracking link. If you already applied, your existing submission has been kept.')
-    application = Application(tenant_id=job.tenant_id, company_id=job.company_id, job_id=job.id, candidate_id=candidate.id, applicant_data=data, applicant_cv_name=cv_data[0], applicant_cv_type=cv_data[1], applicant_cv_data=cv_data[2])
+    application = Application(tenant_id=job.tenant_id, company_id=job.company_id, job_id=job.id, candidate_id=candidate.id, applicant_data=data, applicant_cv_name=cv_data[0], applicant_cv_type=cv_data[1], applicant_cv_data=cv_data[2], application_document_type=job.application_document_type, cover_letter_name=cover_data[0], cover_letter_type=cover_data[1], cover_letter_data=cover_data[2])
     session.add(application)
     await session.flush()
     prepare_mail(background, request, application, job, data, True)
@@ -217,18 +220,21 @@ def editable(application, job):
 async def public_view(application_id: uuid.UUID, payload: PrivateInput, request: Request, response: Response, session=Session):
     response.headers.update({'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer'})
     app, job, company = await private_application(session, request, application_id, payload.token)
-    return dict(application_id=app.id, title=job.title, company=company.name, stage=app.stage, applied_at=app.created_at, details=app.applicant_data, cv_name=app.applicant_cv_name, editable=editable(app, job))
+    return dict(application_id=app.id, title=job.title, company=company.name, stage=app.stage, applied_at=app.created_at, details=app.applicant_data, cv_name=app.applicant_cv_name, cover_letter_name=app.cover_letter_name, application_document_type=app.application_document_type, editable=editable(app, job))
 
 
 @router.post('/public/applications/{application_id}/edit')
-async def public_edit(application_id: uuid.UUID, request: Request, response: Response, token: str = Form(..., min_length=20, max_length=200), first_name: str = Form(..., max_length=100), last_name: str = Form(..., max_length=100), phone: str = Form('', max_length=50), cover_letter: str = Form('', max_length=10000), cv: UploadFile | None = File(None), session=Session):
+async def public_edit(application_id: uuid.UUID, request: Request, response: Response, token: str = Form(..., min_length=20, max_length=200), first_name: str = Form(..., max_length=100), last_name: str = Form(..., max_length=100), phone: str = Form('', max_length=50), cover_letter: str = Form('', max_length=10000), cv: UploadFile | None = File(None), cover_letter_file: UploadFile | None = File(None), session=Session):
     response.headers['Cache-Control'] = 'no-store'
     app, job, _ = await private_application(session, request, application_id, token)
     if not editable(app, job):
         raise HTTPException(403, 'Editing is not allowed for this application.')
-    data = validated_details(first_name=first_name, last_name=last_name, phone=phone, cover_letter=cover_letter, email=app.applicant_data['email'])
+    data = validated_details(first_name=first_name, last_name=last_name, phone=phone, cover_letter=cover_letter or app.applicant_data.get('cover_letter', ''), email=app.applicant_data['email'])
     attachment = await read_cv(cv)
+    cover_attachment = await read_cv(cover_letter_file)
     app.applicant_data = data
+    if cover_attachment:
+        app.cover_letter_name, app.cover_letter_type, app.cover_letter_data = cover_attachment
     if attachment:
         app.applicant_cv_name, app.applicant_cv_type, app.applicant_cv_data = attachment
     session.add(RecruitmentEvent(tenant_id=job.tenant_id, company_id=job.company_id, job_id=job.id, application_id=app.id, action='Applicant updated submission'))

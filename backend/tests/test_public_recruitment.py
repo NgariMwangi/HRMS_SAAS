@@ -34,7 +34,7 @@ def submission(email):
     return dict(first_name='Jane', last_name='Applicant', email=email, phone='0700000000', cover_letter='My application')
 
 
-def cv(): return {'cv': ('cv.pdf', b'%PDF-1.4 test CV', 'application/pdf')}
+def cv(): return {'cv': ('cv.pdf', b'%PDF-1.4 test CV', 'application/pdf'), 'cover_letter_file': ('cover.pdf', b'%PDF-1.4 test cover', 'application/pdf')}
 
 
 @pytest.mark.usefixtures('clean_tenant_tables')
@@ -67,6 +67,11 @@ async def test_public_application_confirmation_tracking_edits_and_hr_cv(client, 
     download = await client.get(f'/recruitment/applications/{identity}/submission-cv', headers=owner)
     assert download.status_code == 200 and download.content == b'%PDF-1.4 updated CV'
     assert (await client.get(f'/recruitment/applications/{identity}/submission-cv')).status_code == 401
+    cover = await client.get(f'/recruitment/applications/{identity}/submission-cover-letter', headers=owner)
+    assert cover.status_code == 200 and cover.content == b'%PDF-1.4 test cover'
+    assert (await client.get(f'/recruitment/applications/{identity}/submission-cover-letter')).status_code == 401
+    assert 'cover_letter_data' not in application and loaded['cover_letter_name'] == 'cover.pdf'
+
     await post(client, owner, f'/recruitment/applications/{identity}/stage', {'stage': 'SHORTLISTED'}, 200)
     assert not (await client.post(path+'/view', json={'token': token})).json()['editable']
     assert (await client.post(path+'/edit', data=dict(token=token, first_name='Changed', last_name='Applicant'))).status_code == 403
@@ -80,7 +85,7 @@ async def test_public_guards_duplicates_recovery_and_revocation(client, emails):
     await open_job(client, owner, job)
     await client.patch(f"/recruitment/jobs/{job['id']}/public-settings", headers=owner, json=dict(public_enabled=True, applicant_edit_enabled=False))
     path = f"/recruitment/public/jobs/{job['id']}/apply"
-    assert (await client.post(path, data=submission('guards-applicant@example.com'), files={'cv': ('bad.pdf', b'not pdf')})).status_code == 400
+    assert (await client.post(path, data=submission('guards-applicant@example.com'), files={**cv(), 'cv': ('bad.pdf', b'not pdf')})).status_code == 400
     result = await client.post(path, data=submission('guards-applicant@example.com'), files=cv())
     identity = result.json()['application_id']
     old_token = parse_qs(urlsplit(emails[-1][4]).fragment)['token'][0]
@@ -137,3 +142,27 @@ async def test_public_company_domain_and_module_scope(client, emails, monkeypatc
         tenant.enabled_modules = []
         await session.commit()
     assert (await client.get(url)).status_code == 404
+
+
+@pytest.mark.usefixtures('clean_tenant_tables')
+async def test_resume_choice_requires_valid_cover_upload_and_preserves_document_choice(client, emails):
+    w, owner = await workspace(client, 'resume-owner@example.com')
+    job = await published(client, owner, w['company']['id'], edits=True)
+    settings = dict(public_enabled=True, applicant_edit_enabled=True, application_document_type='RESUME')
+    configured = await client.patch(f"/recruitment/jobs/{job['id']}/public-settings", headers=owner, json=settings)
+    assert configured.status_code == 200
+    assert (await client.get(f"/recruitment/public/jobs/{job['id']}")).json()['application_document_type'] == 'RESUME'
+    path = f"/recruitment/public/jobs/{job['id']}/apply"
+    data = submission('resume-person@example.com')
+    missing = await client.post(path, data=data, files={'cv': cv()['cv']})
+    assert missing.status_code == 422
+    invalid = await client.post(path, data=data, files={**cv(), 'cover_letter_file': ('cover.txt', b'text', 'text/plain')})
+    assert invalid.status_code == 400
+    sent = await client.post(path, data=data, files={**cv(), 'cover_letter_file': ('cover.docx', b'PK-test-docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')})
+    assert sent.status_code == 200, sent.text
+    identity = sent.json()['application_id']
+    token = parse_qs(urlsplit(emails[-1][4]).fragment)['token'][0]
+    settings['application_document_type'] = 'CV'
+    await client.patch(f"/recruitment/jobs/{job['id']}/public-settings", headers=owner, json=settings)
+    view = await client.post(f'/recruitment/public/applications/{identity}/view', json={'token': token})
+    assert view.json()['application_document_type'] == 'RESUME' and view.json()['cover_letter_name'] == 'cover.docx'

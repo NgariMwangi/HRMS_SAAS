@@ -3,7 +3,8 @@ import json
 import uuid
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Request
+from typing import Literal
 from fastapi.responses import Response
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +30,7 @@ ACTIVE = {"APPLIED", "SHORTLISTED", "INTERVIEW"}
 class PublicSettings(BaseModel):
     public_enabled: bool
     applicant_edit_enabled: bool
+    application_document_type: Literal['CV', 'RESUME'] = 'CV'
 
 
 @router.patch('/jobs/{identity}/public-settings', dependencies=[Depends(require_access('recruitment.manage'))])
@@ -40,21 +42,26 @@ async def public_settings(identity: uuid.UUID, payload: PublicSettings, session:
         email_settings()
     job.public_enabled = payload.public_enabled
     job.applicant_edit_enabled = payload.applicant_edit_enabled
+    job.application_document_type = payload.application_document_type
     await event(session, user, job, 'Public application settings updated')
     return row(job)
 
 
 @router.get('/applications/{identity}/submission-cv')
-async def submission_cv(identity: uuid.UUID, session: AsyncSession = Session, user: User = Current):
+@router.get('/applications/{identity}/submission-cover-letter')
+async def submission_cv(identity: uuid.UUID, request: Request, session: AsyncSession = Session, user: User = Current):
     application = await get(session, user, Application, identity)
     jobs = await accessible_jobs(session, user, application.company_id)
     applications = await accessible_applications(session, user, application.company_id, jobs)
     if identity not in applications:
         fail('Application not found', 404)
-    loaded = await session.scalar(select(Application).options(undefer(Application.applicant_cv_data)).where(Application.id == application.id, Application.tenant_id == user.tenant_id))
-    if not loaded.applicant_cv_data:
-        fail('No application CV uploaded', 404)
-    return Response(loaded.applicant_cv_data, media_type=loaded.applicant_cv_type, headers={'Content-Disposition': 'attachment', 'Cache-Control': 'no-store'})
+    cover = request.url.path.endswith('/submission-cover-letter')
+    column = Application.cover_letter_data if cover else Application.applicant_cv_data
+    loaded = await session.scalar(select(Application).options(undefer(column)).where(Application.id == application.id, Application.tenant_id == user.tenant_id))
+    content = loaded.cover_letter_data if cover else loaded.applicant_cv_data
+    if not content:
+        fail('No application document uploaded', 404)
+    return Response(content, media_type=loaded.cover_letter_type if cover else loaded.applicant_cv_type, headers={'Content-Disposition': 'attachment', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 def fail(message, code=400):
@@ -62,7 +69,7 @@ def fail(message, code=400):
 
 
 def row(value):
-    return {c.name: getattr(value, c.name) for c in value.__table__.columns if c.name not in {"cv_data", "applicant_cv_data", "tracking_digest", "tracking_expires_at", "tracking_sent_at"}}
+    return {c.name: getattr(value, c.name) for c in value.__table__.columns if c.name not in {"cv_data", "applicant_cv_data", "cover_letter_data", "tracking_digest", "tracking_expires_at", "tracking_sent_at"}}
 
 
 def base(user, company_id):

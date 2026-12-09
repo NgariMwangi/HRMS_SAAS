@@ -32,6 +32,7 @@ class Vacancy(RecruitmentRow, Base):
     status: Mapped[str] = mapped_column(String(20), default="DRAFT")
     public_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     applicant_edit_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    application_document_type: Mapped[str] = mapped_column(String(10), default="CV", server_default="CV")
 
 
 class Candidate(RecruitmentRow, Base):
@@ -59,6 +60,10 @@ class Application(RecruitmentRow, Base):
     applicant_cv_name: Mapped[str | None] = mapped_column(String(255))
     applicant_cv_type: Mapped[str | None] = mapped_column(String(100))
     applicant_cv_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    application_document_type: Mapped[str] = mapped_column(String(10), default="CV", server_default="CV")
+    cover_letter_name: Mapped[str | None] = mapped_column(String(255))
+    cover_letter_type: Mapped[str | None] = mapped_column(String(100))
+    cover_letter_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     tracking_digest: Mapped[str | None] = mapped_column(String(64))
     tracking_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tracking_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

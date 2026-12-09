@@ -1,8 +1,8 @@
 .candidate-detail-page, .candidate-applications { display: grid; gap: 20px; min-width: 0; }
 .candidate-detail-page .card + .card { margin-top: 0; }
-.candidate-overview { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.5fr); gap: 28px; align-items: start; }
+.candidate-overview { display: block; }
 .candidate-overview h2 { font-size: 1.3rem; margin: 0 0 6px; }
-.candidate-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.candidate-contact { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .candidate-contact > div { display: grid; gap: 6px; overflow-wrap: anywhere; }
 .candidate-contact span { color: var(--muted); font-size: .75rem; }
 .candidate-contact strong, .candidate-contact a { font-size: .9rem; font-weight: 500; }
@@ -20,7 +20,10 @@
 .candidate-notes { margin-top: 12px; }
 .candidate-notes p { padding: 8px 0; font-size: .9rem; }
 .candidate-application-id { color: var(--muted); font-size: .72rem; margin-top: 20px; overflow-wrap: anywhere; }
-.candidate-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
+.candidate-secondary { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 20px; }
+.candidate-secondary:empty { display: none; }
+.candidate-profile-document { width: 100%; }
+.candidate-history > summary { font-weight: 600; color: var(--ink); }
 .candidate-timeline { padding: 20px; }
 .candidate-timeline > div { border-left: 2px solid var(--line); padding: 0 0 22px 16px; }
 .candidate-timeline > div:last-child { padding-bottom: 0; }

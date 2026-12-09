@@ -4,12 +4,14 @@ import { isIos } from "../pwa";
 
 export function DocumentPreview({
   path,
+  previewPath,
   filename,
   contentType,
   token,
   onClose,
 }: {
   path: string;
+  previewPath?: string;
   filename: string;
   contentType?: string | null;
   token: string;
@@ -40,7 +42,7 @@ export function DocumentPreview({
     setLoading(true);
     setError(null);
     setText(null);
-    apiFileBlob(path, token, filename)
+    apiFileBlob(previewPath || path, token, filename)
       .then(async (file) => {
         objectUrl = file.url;
         setUrl(file.url);
@@ -54,7 +56,7 @@ export function DocumentPreview({
     return () => {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path, token, contentType, filename]);
+  }, [path, previewPath, token, contentType, filename]);
 
   const kind = previewKind(type, filename);
 

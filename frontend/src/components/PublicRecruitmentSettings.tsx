@@ -1,5 +1,6 @@
+import { RecruitmentDocument } from "./RecruitmentDocument";
 import { useState } from "react";
-import { api, apiDownload } from "../api";
+import { api } from "../api";
 import type { Application, Job } from "./recruitmentTypes";
 
 export function PublicRecruitmentSettings({job, token, onSaved}: {job: Job; token: string; onSaved: () => Promise<void>}) {
@@ -28,8 +29,7 @@ export function PublicRecruitmentSettings({job, token, onSaved}: {job: Job; toke
 }
 
 export function ApplicantSubmission({application, token}: {application: Application; token: string}) {
-  const [error, setError] = useState("");
   const data = application.applicant_data;
   if (!data) return null;
-  return <details style={{padding: "12px 0"}}><summary>Applicant submission · {application.id}</summary><p>{data.first_name} {data.last_name}<br />{data.email}<br />{data.phone}</p><p style={{whiteSpace: "pre-wrap"}}>{data.cover_letter}</p>{application.applicant_cv_name && <button className="btn ghost small" type="button" onClick={() => void apiDownload(`/recruitment/applications/${application.id}/submission-cv`, token, application.applicant_cv_name!).catch((e: Error) => setError(e.message))}>Download {application.application_document_type === "RESUME" ? "résumé" : "CV"}</button>}{application.cover_letter_name && <button className="btn ghost small" type="button" onClick={() => void apiDownload(`/recruitment/applications/${application.id}/submission-cover-letter`, token, application.cover_letter_name!).catch((e: Error) => setError(e.message))}>Download cover letter</button>}{error && <p className="error">{error}</p>}</details>;
+  return <details style={{padding: "12px 0"}}><summary>Applicant submission · {application.id}</summary><p>{data.first_name} {data.last_name}<br />{data.email}<br />{data.phone}</p><p style={{whiteSpace: "pre-wrap"}}>{data.cover_letter}</p>{application.applicant_cv_name && <RecruitmentDocument path={`/recruitment/applications/${application.id}/submission-cv`} token={token} filename={application.applicant_cv_name} label={application.application_document_type === "RESUME" ? "resume" : "CV"} />}{application.cover_letter_name && <RecruitmentDocument path={`/recruitment/applications/${application.id}/submission-cover-letter`} token={token} filename={application.cover_letter_name} label="cover letter" />}</details>;
 }

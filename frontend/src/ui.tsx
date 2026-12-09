@@ -41,7 +41,7 @@ export function formatDate(value: string | null | undefined): string {
   });
 }
 
-export function formatDateTime(value: string | null | undefined, timeZone?: string | null): string {
+export function formatDateTime(value: string | null | undefined, timeZone?: string | null, includeSeconds = false): string {
   if (!value) return "—";
   const date = parseInstant(value);
   if (Number.isNaN(date.getTime())) return "—";
@@ -51,6 +51,7 @@ export function formatDateTime(value: string | null | undefined, timeZone?: stri
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    ...(includeSeconds ? { second: "2-digit" as const } : {}),
     timeZoneName: "short",
   };
   if (timeZone) options.timeZone = timeZone;

@@ -20,6 +20,7 @@ from app.models.recruitment import Application, Candidate, Interview, Offer, Rec
 from app.schemas.employee import EmployeeCreate
 from app.schemas.recruitment import ApplyInput, CandidateInput, FeedbackInput, HireInput, InterviewInput, JobInput, OfferInput, StageInput, StatusInput
 from app.services.access import permissions_for, require_permission
+from app.services.recruitment_document_preview import docx_preview
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
 Session = Depends(get_tenant_db)
@@ -49,7 +50,7 @@ async def public_settings(identity: uuid.UUID, payload: PublicSettings, session:
 
 @router.get('/applications/{identity}/submission-cv')
 @router.get('/applications/{identity}/submission-cover-letter')
-async def submission_cv(identity: uuid.UUID, request: Request, session: AsyncSession = Session, user: User = Current):
+async def submission_cv(identity: uuid.UUID, request: Request, preview: bool = False, session: AsyncSession = Session, user: User = Current):
     application = await get(session, user, Application, identity)
     jobs = await accessible_jobs(session, user, application.company_id)
     applications = await accessible_applications(session, user, application.company_id, jobs)
@@ -61,7 +62,10 @@ async def submission_cv(identity: uuid.UUID, request: Request, session: AsyncSes
     content = loaded.cover_letter_data if cover else loaded.applicant_cv_data
     if not content:
         fail('No application document uploaded', 404)
-    return Response(content, media_type=loaded.cover_letter_type if cover else loaded.applicant_cv_type, headers={'Content-Disposition': 'attachment', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
+    media_type = loaded.cover_letter_type if cover else loaded.applicant_cv_type
+    if preview and media_type == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+        content, media_type = docx_preview(content), 'application/pdf'
+    return Response(content, media_type=media_type, headers={'Content-Disposition': 'inline' if preview else 'attachment', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 def fail(message, code=400):
@@ -292,12 +296,15 @@ async def upload_cv(identity: uuid.UUID, file: UploadFile = File(...), session: 
 
 
 @router.get("/candidates/{identity}/cv")
-async def download_cv(identity: uuid.UUID, session: AsyncSession = Session, user: User = Current):
+async def download_cv(identity: uuid.UUID, preview: bool = False, session: AsyncSession = Session, user: User = Current):
     candidate = await visible_candidate(session, user, identity)
     loaded = await session.scalar(select(Candidate).options(undefer(Candidate.cv_data)).where(Candidate.id == candidate.id, Candidate.tenant_id == user.tenant_id))
     if not loaded.cv_data:
         fail("No CV uploaded", 404)
-    return Response(loaded.cv_data, media_type=loaded.cv_type, headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
+    content, media_type = loaded.cv_data, loaded.cv_type
+    if preview and media_type == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+        content, media_type = docx_preview(content), 'application/pdf'
+    return Response(content, media_type=media_type, headers={"Content-Disposition": "inline" if preview else "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 @router.post("/applications", status_code=201, dependencies=[Depends(require_access("recruitment.manage"))])

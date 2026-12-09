@@ -158,7 +158,13 @@ async def test_resume_choice_requires_valid_cover_upload_and_preserves_document_
     assert missing.status_code == 422
     invalid = await client.post(path, data=data, files={**cv(), 'cover_letter_file': ('cover.txt', b'text', 'text/plain')})
     assert invalid.status_code == 400
-    sent = await client.post(path, data=data, files={**cv(), 'cover_letter_file': ('cover.docx', b'PK-test-docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')})
+    from io import BytesIO
+    from zipfile import ZipFile
+    document = BytesIO()
+    with ZipFile(document, 'w') as archive:
+        archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Application cover letter</w:t></w:r></w:p></w:body></w:document>')
+    original = document.getvalue()
+    sent = await client.post(path, data=data, files={**cv(), 'cover_letter_file': ('cover.docx', original, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')})
     assert sent.status_code == 200, sent.text
     identity = sent.json()['application_id']
     token = parse_qs(urlsplit(emails[-1][4]).fragment)['token'][0]
@@ -166,3 +172,11 @@ async def test_resume_choice_requires_valid_cover_upload_and_preserves_document_
     await client.patch(f"/recruitment/jobs/{job['id']}/public-settings", headers=owner, json=settings)
     view = await client.post(f'/recruitment/public/applications/{identity}/view', json={'token': token})
     assert view.json()['application_document_type'] == 'RESUME' and view.json()['cover_letter_name'] == 'cover.docx'
+    document_path = f'/recruitment/applications/{identity}/submission-cover-letter'
+    preview = await client.get(document_path+'?preview=true', headers=owner)
+    assert preview.status_code == 200 and preview.content.startswith(b'%PDF-')
+    assert preview.headers['content-type'] == 'application/pdf' and preview.headers['content-disposition'] == 'inline'
+    download = await client.get(document_path, headers=owner)
+    assert download.content == original and download.headers['content-disposition'] == 'attachment'
+    assert (await client.get(document_path+'?preview=true')).status_code == 401
+

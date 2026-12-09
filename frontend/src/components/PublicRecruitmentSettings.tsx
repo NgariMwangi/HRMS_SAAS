@@ -33,3 +33,11 @@ export function ApplicantSubmission({application, token}: {application: Applicat
   if (!data) return null;
   return <details style={{padding: "12px 0"}}><summary>Applicant submission · {application.id}</summary><p>{data.first_name} {data.last_name}<br />{data.email}<br />{data.phone}</p><p style={{whiteSpace: "pre-wrap"}}>{data.cover_letter}</p>{application.applicant_cv_name && <RecruitmentDocument path={`/recruitment/applications/${application.id}/submission-cv`} token={token} filename={application.applicant_cv_name} label={application.application_document_type === "RESUME" ? "resume" : "CV"} />}{application.cover_letter_name && <RecruitmentDocument path={`/recruitment/applications/${application.id}/submission-cover-letter`} token={token} filename={application.cover_letter_name} label="cover letter" />}</details>;
 }
+
+export function ApplicationDocuments({application, token}: {application: Application; token: string}) {
+  const label = application.application_document_type === "RESUME" ? "Resume" : "CV";
+  return <div style={{display: "grid", gap: 16, padding: "12px 0"}}>
+    <div><strong>{label}</strong>{application.applicant_cv_name ? <><p className="muted">{application.applicant_cv_name}</p><RecruitmentDocument path={`/recruitment/applications/${application.id}/submission-cv`} token={token} filename={application.applicant_cv_name} label={label} /></> : <p className="muted">No document uploaded with this application.</p>}</div>
+    <div><strong>Cover letter</strong>{application.cover_letter_name ? <><p className="muted">{application.cover_letter_name}</p><RecruitmentDocument path={`/recruitment/applications/${application.id}/submission-cover-letter`} token={token} filename={application.cover_letter_name} label="cover letter" /></> : application.applicant_data?.cover_letter ? <p style={{whiteSpace: "pre-wrap"}}>{application.applicant_data.cover_letter}</p> : <p className="muted">No cover letter was saved with this application.</p>}</div>
+  </div>;
+}

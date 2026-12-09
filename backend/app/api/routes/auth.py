@@ -5,6 +5,7 @@ import uuid
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,12 @@ from app.services.holidays import ensure_country_holidays
 from app.services.organization import apply_country_defaults
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.api_route('/login', methods=['GET', 'HEAD'], include_in_schema=False)
+async def login_page() -> RedirectResponse:
+    """Old bookmarked login URLs navigate to the SPA; POST remains the login API."""
+    return RedirectResponse('/', status_code=303, headers={'Cache-Control': 'no-store'})
 
 
 def _token_response(

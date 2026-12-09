@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 from app.api.routes import domains
 from app.api.routes import employee_portal, google_auth
-from app.api.routes import recruitment
+from app.api.routes import recruitment, public_recruitment
 from app.api.routes import reports, platform_modules
 
 from app.api.routes import (
@@ -58,6 +58,7 @@ api_router.include_router(platform_modules.router)
 api_router.include_router(reports.router)
 api_router.include_router(reports.platform_router)
 api_router.include_router(recruitment.router)
+api_router.include_router(public_recruitment.router)
 api_router.include_router(employee_portal.router)
 api_router.include_router(google_auth.router)
 api_router.include_router(performance.router)

@@ -184,9 +184,18 @@ async def test_custom_payroll_and_document_grants_do_not_expose_full_profiles(cl
 def test_every_tenant_mutation_has_a_permission_dependency():
     from app.main import create_app
     from fastapi.routing import APIRoute
+    public_recruitment_routes = {
+        '/recruitment/public/jobs/{job_id}/apply',
+        '/recruitment/public/tracking-link',
+        '/recruitment/public/applications/{application_id}/view',
+        '/recruitment/public/applications/{application_id}/edit',
+    }
     for route in create_app().routes:
         if not isinstance(route, APIRoute) or not route.methods.intersection({"POST", "PUT", "PATCH", "DELETE"}):
             continue
         if route.path.startswith(("/auth", "/platform", "/access")):
             continue
+        if route.path in public_recruitment_routes:
+            assert route.endpoint.__module__ == 'app.api.routes.public_recruitment'
+            continue  # Public application or private emailed capability, covered by dedicated tests.
         assert any(dependency.call.__module__ == "app.api.access_control" for dependency in route.dependant.dependencies), route.path

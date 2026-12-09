@@ -39,6 +39,7 @@ const ReportsPage = lazy(() => import("./pages/app/Reports"));
 import SettingsPage from "./pages/app/Settings";
 import TenantAuth from "./pages/TenantAuth";
 import PasswordRecovery from "./pages/PasswordRecovery";
+import PublicCareers from "./pages/PublicCareers";
 import EmployeeLogin from "./pages/EmployeeLogin";
 const EmployeePortal = lazy(() => import("./pages/EmployeePortal"));
 const PerformanceRecord = lazy(() => import("./pages/app/PerformanceRecord"));
@@ -71,6 +72,8 @@ export default function App() {
       <CompanyDomainProvider>
       <Routes>
         <Route path="/" element={<TenantAuth />} />
+        <Route path="/careers/jobs/:jobId" element={<PublicCareers key="apply" />} />
+        <Route path="/careers/track" element={<PublicCareers key="track" tracking />} />
         <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
         <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
         <Route path="/employee/login" element={<EmployeeLogin />} />

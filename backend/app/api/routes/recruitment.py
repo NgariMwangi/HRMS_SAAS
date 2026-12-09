@@ -9,6 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
+from pydantic import BaseModel
 from app.api.deps import get_current_user, get_tenant_db
 from app.api.access_control import require_access
 from app.api.org import company_for_tenant, optional_department_for_company, optional_job_title_for_company
@@ -25,12 +26,43 @@ Current = Depends(get_current_user)
 ACTIVE = {"APPLIED", "SHORTLISTED", "INTERVIEW"}
 
 
+class PublicSettings(BaseModel):
+    public_enabled: bool
+    applicant_edit_enabled: bool
+
+
+@router.patch('/jobs/{identity}/public-settings', dependencies=[Depends(require_access('recruitment.manage'))])
+async def public_settings(identity: uuid.UUID, payload: PublicSettings, session: AsyncSession = Session, user: User = Current):
+    await manage(session, user)
+    job = await get(session, user, Vacancy, identity, True)
+    if payload.public_enabled:
+        from app.services.password_reset import email_settings
+        email_settings()
+    job.public_enabled = payload.public_enabled
+    job.applicant_edit_enabled = payload.applicant_edit_enabled
+    await event(session, user, job, 'Public application settings updated')
+    return row(job)
+
+
+@router.get('/applications/{identity}/submission-cv')
+async def submission_cv(identity: uuid.UUID, session: AsyncSession = Session, user: User = Current):
+    application = await get(session, user, Application, identity)
+    jobs = await accessible_jobs(session, user, application.company_id)
+    applications = await accessible_applications(session, user, application.company_id, jobs)
+    if identity not in applications:
+        fail('Application not found', 404)
+    loaded = await session.scalar(select(Application).options(undefer(Application.applicant_cv_data)).where(Application.id == application.id, Application.tenant_id == user.tenant_id))
+    if not loaded.applicant_cv_data:
+        fail('No application CV uploaded', 404)
+    return Response(loaded.applicant_cv_data, media_type=loaded.applicant_cv_type, headers={'Content-Disposition': 'attachment', 'Cache-Control': 'no-store'})
+
+
 def fail(message, code=400):
     raise HTTPException(code, message)
 
 
 def row(value):
-    return {c.name: getattr(value, c.name) for c in value.__table__.columns if c.name != "cv_data"}
+    return {c.name: getattr(value, c.name) for c in value.__table__.columns if c.name not in {"cv_data", "applicant_cv_data", "tracking_digest", "tracking_expires_at", "tracking_sent_at"}}
 
 
 def base(user, company_id):
@@ -429,8 +461,9 @@ async def hire(identity: uuid.UUID, payload: HireInput, session: AsyncSession = 
         or_(Employee.personal_email == candidate.email, Employee.email == candidate.email)))
     if duplicate:
         fail("An employee with this candidate's email already exists. Review the employee record before hiring.", 409)
+    submitted = application.applicant_data or {}
     employee_payload = EmployeeCreate(company_id=job.company_id, branch_id=payload.branch_id, department_id=job.department_id,
-        job_title_id=job.job_title_id, first_name=candidate.first_name, last_name=candidate.last_name, phone=candidate.phone or None,
+        job_title_id=job.job_title_id, first_name=submitted.get('first_name', candidate.first_name), last_name=submitted.get('last_name', candidate.last_name), phone=submitted.get('phone', candidate.phone) or None,
         email=payload.work_email, personal_email=candidate.email, employment_type=job.employment_type,
         date_joined=payload.date_joined, date_ended=payload.date_ended, supervisor_ids=[job.manager_id] if job.manager_id else [])
     employee = await create_employee(employee_payload, user.tenant_id, session, user)

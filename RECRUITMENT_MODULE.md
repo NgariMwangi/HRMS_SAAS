@@ -1,6 +1,18 @@
 # Recruitment
 
-Recruitment has its own sidebar section. It is an internal HR workflow; public applications and automatic email delivery are not part of this release.
+Recruitment has its own sidebar section, with public job applications and private application tracking without applicant accounts.
+
+## Public applications
+
+After migration `060_public_recruitment`, open a vacancy's details and enable **Public application link**. Copy the link or preview `/careers/jobs/:jobId`. Existing vacancies stay private until enabled. The vacancy must be open and within its closing date to receive applications.
+
+Applicants submit their contact details, cover letter and a PDF/DOCX CV up to 10 MB. Brevo sends a confirmation to their submitted email, containing the application ID and a private tracking link. Configure the existing `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` and `BREVO_SENDER_NAME` on the backend; the backend needs outbound HTTPS to Brevo. Delivery failures are logged without private links; applicants can request another email from `/careers/track` using their application ID and email.
+
+The ID alone does not grant access. Tracking links contain random secrets in the URL fragment, expire after seven days, and are replaced when a fresh link is emailed. Only hashes are stored. Email requests are throttled, including a one-minute resend interval. Confirmation delivery is attempted after the application commits, so an email failure does not lose the submission. Duplicate submissions preserve the original application.
+
+HR can enable **Allow applicants to edit** per vacancy. Editing is allowed only at the Applied stage while the vacancy accepts applications. Applicants can change names, phone, cover letter and replace their CV; their email identity stays fixed. Each application keeps its own submission and CV, so editing one does not overwrite another application or HR's private candidate notes. HR sees the latest submission and can download its CV under **Applicant submission**. Hiring uses that application's submitted names and phone.
+
+Tracking exposes only the applicant's own submitted details and current stage, not panel feedback, HR notes or draft offers. It continues after the vacancy closes; company/domain boundaries and the organisation's Recruitment module agreement still apply. No interview invitation or offer emails are sent automatically by this feature.
 
 ## Pages
 

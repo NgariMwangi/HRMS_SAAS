@@ -16,7 +16,7 @@ export function recruitmentFormFields(form: RecruitmentFormState, data: Recruitm
     { name: "openings", label: "Number of openings", type: "number", min: 1, max: 1000, required: true, value: job?.openings || 1 },
     { name: "closing_date", label: "Application closing date", type: "date", value: job?.closing_date },
     { name: "manager_id", label: "Hiring manager / supervisor", type: "select", options: personOptions, value: job?.manager_id, hint: "Managers can view applicants for assigned vacancies." },
-    { name: "description", label: "Job description", type: "textarea", required: true, value: job?.description }, { name: "requirements", label: "Requirements", type: "textarea", value: job?.requirements },
+    { name: "description", label: "Job description", type: "richtext", required: true, value: job?.description }, { name: "requirements", label: "Requirements", type: "richtext", value: job?.requirements },
   ] };
   if (form.kind === "candidate") return { title: candidate ? "Edit candidate" : "Add a candidate", note: "Add applications and upload a CV from the candidate's profile.", fields: [
     { name: "first_name", label: "First name", required: true, value: candidate?.first_name }, { name: "last_name", label: "Last name", required: true, value: candidate?.last_name },

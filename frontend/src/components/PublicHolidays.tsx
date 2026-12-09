@@ -1,6 +1,6 @@
 import { FormEvent, Fragment, useEffect, useState } from "react";
 import { api, apiUrl } from "../api";
-import { holidayKindLabel, holidayWhen, MONTHS, type PublicHoliday } from "../types";
+import { holidayKindLabel, holidayWhen, MONTHS, type PublicHoliday, type Country } from "../types";
 import { IconPencil, IconPlus, IconTrash } from "./icons";
 import { EmptyState, IconButton } from "../ui";
 
@@ -97,21 +97,46 @@ export function PublicHolidays({
   token,
   apiBase = "",
   companyId,
-  branchId,
-  countryId,
-  rows,
+  countryId: initialCountryId,
+  countryIds,
   canManage,
   onChange,
 }: {
   token: string;
   apiBase?: string;
   companyId: string;
-  branchId?: string;
+  countryIds: string[];
   countryId?: string;
   rows: PublicHoliday[];
   canManage: boolean;
   onChange: (rows: PublicHoliday[]) => void;
 }) {
+  const [countryId, setCountryId] = useState(initialCountryId || "");
+  const [countries, setCountries] = useState<Country[]>([]);
+  const [rows, setRows] = useState<PublicHoliday[]>([]);
+  const [loading, setLoading] = useState(true);
+  const countryKey = [...new Set(countryIds)].sort().join(",");
+  useEffect(() => {
+    let active = true;
+    void api<Country[]>("/countries", {token}).then(list => {
+      if (!active) return;
+      const available = list.filter(c => countryKey.split(",").includes(c.id));
+      setCountries(available);
+      setCountryId(current => available.some(c => c.id === current) ? current : available[0]?.id || "");
+    }).catch((e: Error) => {if (active) setError(e.message);});
+    return () => {active = false;};
+  }, [companyId, token, countryKey]);
+  useEffect(() => {
+    let active = true;
+    setRows([]); setMode("idle"); setEditingId(null); setLoading(true);
+    if (!countryId) {setLoading(false); return;}
+    void api<PublicHoliday[]>(apiUrl(apiBase, `/public-holidays?company_id=${companyId}`), {token})
+      .then(list => {if (active) {setRows(list.filter(row => !row.country_id || row.country_id === countryId)); setError(null);}})
+      .catch((e: Error) => {if (active) setError(e.message);})
+      .finally(() => {if (active) setLoading(false);});
+    return () => {active = false;};
+  }, [companyId, countryId, apiBase, token]);
+  function updateRows(next: PublicHoliday[]) {setRows(next); onChange(next);}
   const phoneList = usePhoneList();
   const [mode, setMode] = useState<"idle" | "create" | "edit">("idle");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -142,7 +167,7 @@ export function PublicHolidays({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!canManage || !draft.name.trim()) return;
+    if (!canManage || !countryId || !draft.name.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -150,16 +175,16 @@ export function PublicHolidays({
         const saved = await api<PublicHoliday>(apiUrl(apiBase, "/public-holidays"), {
           method: "POST",
           token,
-          body: JSON.stringify(payload(companyId, draft, branchId, countryId)),
+          body: JSON.stringify(payload(companyId, draft, undefined, countryId)),
         });
-        onChange([...rows, saved]);
+        updateRows([...rows, saved]);
       } else if (editingId) {
         const saved = await api<PublicHoliday>(apiUrl(apiBase, `/public-holidays/${editingId}`), {
           method: "PATCH",
           token,
           body: JSON.stringify(payload(companyId, draft)),
         });
-        onChange(rows.map((row) => (row.id === saved.id ? saved : row)));
+        updateRows(rows.map((row) => (row.id === saved.id ? saved : row)));
       }
       closeForm();
     } catch (err) {
@@ -175,7 +200,7 @@ export function PublicHolidays({
     setError(null);
     try {
       await api(apiUrl(apiBase, `/public-holidays/${row.id}`), { method: "DELETE", token });
-      onChange(rows.filter((item) => item.id !== row.id));
+      updateRows(rows.filter((item) => item.id !== row.id));
       if (editingId === row.id) closeForm();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete holiday");
@@ -201,9 +226,9 @@ export function PublicHolidays({
       <div className="card-head">
         <div>
           <h3>Public holidays</h3>
-          <p>Kenya branches receive the annual public holidays and this year’s gazetted one-off days, including Easter and Idd. Add any later gazetted day as one-off. Working-day leave skips these for that country.</p>
+          <p>Configure public holidays separately for each country. Working-day leave uses the employee?s branch country.</p>
         </div>
-        {canManage ? (
+        {canManage && countryId && !loading ? (
           mode === "idle" ? (
             <button className="btn small" type="button" onClick={openCreate}><IconPlus /> Add holiday</button>
           ) : (
@@ -211,10 +236,14 @@ export function PublicHolidays({
           )
         ) : null}
       </div>
+      <div className="card-pad"><label>Country<select value={countryId} disabled={busy} onChange={e => setCountryId(e.target.value)}>{!countries.length && <option value="">Add a company branch first</option>}{countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <p className="muted">New holidays apply only to the selected country. Existing company-wide holidays are labelled and still apply to every country.</p>
+      </div>
+      {error && mode === "idle" ? <p className="error" role="alert">{error}</p> : null}
       {mode === "create" ? <div className="card-pad org-form">{form}</div> : null}
-      {rows.length === 0 ? (
+      {loading ? <p className="card-pad muted">Loading holidays...</p> : rows.length === 0 ? (
         mode === "create" ? null : (
-          <EmptyState title="No public holidays" note="Kenya branches get the annual dates automatically. Add a one-off day this branch observes." />
+          <EmptyState title="No public holidays" note="Add recurring or one-off holidays for the selected country." />
         )
       ) : (
         <>
@@ -231,7 +260,7 @@ export function PublicHolidays({
               {rows.map((row) => (
                 <Fragment key={row.id}>
                   <tr className={editingId === row.id ? "is-active" : ""}>
-                    <td>{row.name}</td>
+                    <td>{row.name}{!row.country_id && <small className="muted"> ? All countries</small>}</td>
                     <td>{holidayKindLabel(row.kind)}</td>
                     <td>{holidayWhen(row)}</td>
                     <td>
@@ -256,7 +285,7 @@ export function PublicHolidays({
                 <li className={editingId === row.id ? "titles-row is-active" : "titles-row"}>
                   <div className="titles-row-top">
                     <div className="titles-main">
-                      <strong>{row.name}</strong>
+                      <strong>{row.name}{!row.country_id && " ? All countries"}</strong>
                       <span>{holidayKindLabel(row.kind)} · {holidayWhen(row)}</span>
                     </div>
                   </div>

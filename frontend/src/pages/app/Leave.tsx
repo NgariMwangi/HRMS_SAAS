@@ -117,7 +117,7 @@ export default function LeavePage() {
             <PublicHolidays
               token={token}
               companyId={company.id}
-              branchId={branch?.id}
+              countryIds={branches.map(b => b.country_id).filter((id): id is string => !!id)}
               countryId={branch?.country_id}
               rows={holidays}
               canManage={canManageOrg}

@@ -603,7 +603,10 @@ class PublicHoliday(Base):
 
     __tablename__ = "public_holidays"
     __table_args__ = (
-        UniqueConstraint("company_id", "name", name="uq_public_holiday_name"),
+        UniqueConstraint("company_id", "country_id", "name", name="uq_public_holiday_country_name"),
+        Index("uq_public_holiday_shared_name", "company_id", "name", unique=True, postgresql_where=text("country_id IS NULL")),
+        Index("uq_public_holiday_yearly", "company_id", "country_id", "month", "day", unique=True, postgresql_where=text("kind = 'YEARLY'"), postgresql_nulls_not_distinct=True),
+        Index("uq_public_holiday_once", "company_id", "country_id", "observed_on", unique=True, postgresql_where=text("kind = 'ONCE'"), postgresql_nulls_not_distinct=True),
         CheckConstraint("kind IN ('YEARLY', 'ONCE')", name="ck_public_holiday_kind"),
         CheckConstraint(
             "(kind = 'YEARLY' AND month IS NOT NULL AND day IS NOT NULL AND observed_on IS NULL)"

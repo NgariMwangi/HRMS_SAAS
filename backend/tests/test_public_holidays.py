@@ -150,7 +150,7 @@ async def test_public_holidays_yearly_once_and_working_days(client: AsyncClient)
     duplicate = await client.post(
         "/public-holidays",
         headers=headers_a,
-        json={"company_id": company_a, "name": "Another Jamhuri", "kind": "YEARLY", "month": 12, "day": 12},
+        json={"company_id": company_a, "country_id": str(kenya.id), "name": "Another Jamhuri", "kind": "YEARLY", "month": 12, "day": 12},
     )
     assert duplicate.status_code == 409
 
@@ -185,3 +185,24 @@ async def test_public_holidays_yearly_once_and_working_days(client: AsyncClient)
     assert "Jamhuri Day" not in names
     assert "National mourning" in names
     assert names >= (KENYA_ANNUAL - {"Jamhuri Day"})
+
+
+@pytest.mark.usefixtures("clean_tenant_tables")
+async def test_same_holiday_name_and_date_are_independent_by_country(client: AsyncClient) -> None:
+    kenya, uganda = await _kenya(), await _uganda()
+    tenant = await _register(client, email="country-holidays@example.com", tenant_name="Country Holidays", company_name="Country Holidays", country_id=kenya.id)
+    headers = auth_header(tenant["access_token"])
+    company = tenant["company"]["id"]
+    branch = await client.post("/branches", headers=headers, json={"company_id": company, "country_id": str(uganda.id), "name": "Uganda", "code": "UG"})
+    assert branch.status_code == 201, branch.text
+    payload = {"company_id": company, "country_id": str(uganda.id), "name": "Jamhuri Day", "kind": "YEARLY", "month": 12, "day": 12}
+    saved = await client.post("/public-holidays", headers=headers, json=payload)
+    assert saved.status_code == 201, saved.text
+    duplicate = await client.post("/public-holidays", headers=headers, json=payload)
+    assert duplicate.status_code == 409
+    changed = await client.patch(f"/public-holidays/{saved.json()['id']}", headers=headers, json={"day": 13})
+    assert changed.status_code == 200, changed.text
+    ke = await client.get("/public-holidays", headers=headers, params={"company_id": company, "branch_id": tenant["branch"]["id"]})
+    ug = await client.get("/public-holidays", headers=headers, params={"company_id": company, "branch_id": branch.json()["id"]})
+    assert next(row for row in ke.json() if row["name"] == "Jamhuri Day")["day"] == 12
+    assert len(ug.json()) == 1 and ug.json()[0]["day"] == 13

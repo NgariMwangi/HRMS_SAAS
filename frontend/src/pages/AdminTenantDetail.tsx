@@ -880,7 +880,7 @@ export default function AdminTenantDetail() {
                     token={token}
                     apiBase={base}
                     companyId={opsCompany.id}
-                    branchId={opsBranch?.id}
+                    countryIds={opsBranches.map(b => b.country_id).filter((id): id is string => !!id)}
                     countryId={opsBranch?.country_id}
                     rows={holidays}
                     canManage

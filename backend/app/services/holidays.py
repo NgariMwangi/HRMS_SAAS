@@ -49,7 +49,7 @@ async def ensure_country_holidays(
     if not calendar and not one_offs:
         return
     rows = list(
-        (await session.scalars(select(PublicHoliday).where(PublicHoliday.company_id == company_id))).all()
+        (await session.scalars(select(PublicHoliday).where(PublicHoliday.company_id == company_id, PublicHoliday.country_id == country.id))).all()
     )
     taken_dates = {(row.month, row.day) for row in rows if row.kind == "YEARLY"}
     taken_once = {row.observed_on for row in rows if row.kind == "ONCE" and row.observed_on is not None}

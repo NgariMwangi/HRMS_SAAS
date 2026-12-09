@@ -6,6 +6,19 @@
 .rich-text-content { color: var(--ink); font-weight: 400; line-height: 1.7; overflow-wrap: anywhere; }
 .rich-text-content h2 { font-size: 1.3rem; margin: 1rem 0 .5rem; }
 .rich-text-content h3 { font-size: 1.1rem; margin: 1rem 0 .5rem; }
+.rich-text-content h1 { font-size: 1.65rem; margin: 1rem 0 .5rem; }
+.rich-text-content h4, .rich-text-content h5, .rich-text-content h6 { margin: .8rem 0 .4rem; }
+.rich-text-content blockquote { border-left: 3px solid var(--accent); padding: .5rem 1rem; margin: 1rem 0; background: var(--hover); }
+.rich-text-content pre { white-space: pre-wrap; padding: .75rem; background: var(--hover); border-radius: .4rem; }
+.rich-text-content table { width: 100%; border-collapse: collapse; margin: 1rem 0; table-layout: fixed; }
+.rich-text-content td, .rich-text-content th { border: 1px solid var(--line); padding: .5rem; vertical-align: top; }
+.rich-text-content hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
+.rich-text-content a { color: var(--accent); text-decoration: underline; }
+.rich-text-toolbar select { width: auto; max-width: 12rem; padding: .35rem 1.5rem .35rem .5rem; font-size: .8rem; }
+.rich-text-toolbar > input { flex: 1; min-width: 12rem; }
+.rich-text-toolbar .rich-text-colour { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; }
+.rich-text-toolbar input[type="color"] { width: 2rem; height: 2rem; padding: .15rem; cursor: pointer; }
+.rich-text-toolbar input[type="number"] { width: 4rem; }
 .rich-text-content p { margin: .5rem 0; }
 .rich-text-content ul, .rich-text-content ol { padding-left: 1.6rem; margin: .6rem 0; }
 .rich-text-content ul { list-style: disc; }

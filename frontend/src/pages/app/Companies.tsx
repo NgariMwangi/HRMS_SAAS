@@ -371,9 +371,11 @@ export default function CompaniesPage() {
             <div className="card-pad"><FormSkeleton compact fields={4} /></div>
           ) : (
             <LeaveTypes
+              key={company.id}
               token={token}
               apiBase=""
               companyId={company.id}
+              countryIds={selectedBranches.map(branch => branch.country_id).filter((id): id is string => !!id)}
               title={`Leave types · ${company.name}`}
               rows={leaveTypes}
               canManage={hasPermission("leave.manage")}

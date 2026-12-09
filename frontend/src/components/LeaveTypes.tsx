@@ -61,7 +61,7 @@ export function LeaveTypes({
   apiBase: string;
   companyId: string;
   rows: LeaveType[];
-  countryIds?: string[];
+  countryIds: string[];
   initialCountryId?: string;
   canManage: boolean;
   title?: string;

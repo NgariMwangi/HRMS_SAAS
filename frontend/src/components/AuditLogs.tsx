@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { AuditLog } from "../types";
-import { EmptyState, SearchField, StatusPill, TableSkeleton, formatDateTime, matchesSearch } from "../ui";
+import { EmptyState, SearchField, StatusPill, TableSkeleton, formatDateTime } from "../ui";
 
 function outcomeLabel(value: string): string {
   return value === "SUCCESS" ? "Successful" : "Failed";
@@ -68,55 +68,52 @@ export function AuditLogs({
   const [query, setQuery] = useState("");
   const [outcome, setOutcome] = useState("");
   const [kind, setKind] = useState<"changes" | "all">("changes");
+  const [offset, setOffset] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const [search, setSearch] = useState("");
+  const pageSize = 100;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams();
+    const timer = window.setTimeout(() => {setSearch(query); setOffset(0);}, 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({limit: String(pageSize + 1), offset: String(offset), kind, q: search});
     if (outcome) params.set("outcome", outcome);
     const suffix = params.toString() ? `?${params}` : "";
     setLoading(true);
     api<AuditLog[]>(`${path}${suffix}`, { token })
       .then((list) => {
-        setRows(list);
+        if (!active) return;
+        setRows(list.slice(0, pageSize));
+        setHasNext(list.length > pageSize);
         setError(null);
       })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [path, outcome, token]);
+      .catch((err: Error) => {if (active) setError(err.message);})
+      .finally(() => {if (active) setLoading(false);});
+    return () => {active = false;};
+  }, [path, outcome, token, offset, kind, search]);
 
-  const visible = useMemo(
-    () =>
-      rows.filter((row) => {
-        if (kind === "changes" && row.method === "GET") return false;
-        return matchesSearch(
-          query,
-          row.requester,
-          row.action,
-          describeAction(row),
-          row.request,
-          row.response,
-          row.outcome,
-        );
-      }),
-    [rows, query, kind],
-  );
+  const visible = rows;
 
   return (
     <>
       <div className="card-pad" style={{ paddingBottom: 0 }}>
         <div className="filters">
-          <SearchField value={query} onChange={setQuery} placeholder="Requester, action, or response" />
+          <SearchField value={query} onChange={value => setQuery(value.slice(0, 200))} placeholder="Requester, action, or response" />
           <label>
             Show
-            <select value={kind} onChange={(event) => setKind(event.target.value as "changes" | "all")}>
+            <select value={kind} onChange={(event) => {setKind(event.target.value as "changes" | "all"); setOffset(0);}}>
               <option value="changes">Changes</option>
               <option value="all">All requests</option>
             </select>
           </label>
           <label>
             Result
-            <select value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+            <select value={outcome} onChange={(event) => {setOutcome(event.target.value); setOffset(0);}}>
               <option value="">All</option>
               <option value="SUCCESS">Successful</option>
               <option value="FAILED">Failed</option>
@@ -166,6 +163,11 @@ export function AuditLogs({
           </tbody>
         </table>
       )}
+      <div className="card-pad actions">
+        <button className="btn ghost small" type="button" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - pageSize))}>Previous</button>
+        <span className="muted">Page {Math.floor(offset / pageSize) + 1}{!loading && !error ? ` ? ${rows.length} entries` : ""}</span>
+        <button className="btn ghost small" type="button" disabled={loading || !!error || !hasNext} onClick={() => setOffset(value => value + pageSize)}>Next</button>
+      </div>
     </>
   );
 }

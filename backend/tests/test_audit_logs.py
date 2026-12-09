@@ -68,6 +68,15 @@ async def test_audit_log_records_requester_action_and_outcome(client: AsyncClien
 
     assert not _by_action(rows_a, "GET /audit-logs")
 
+    filtered = await client.get("/audit-logs", headers=headers_a, params={"kind": "changes", "q": "UniqueAuditDept", "limit": 1})
+    assert filtered.status_code == 200, filtered.text
+    assert len(filtered.json()) == 1 and filtered.json()[0]["method"] != "GET"
+    next_page = await client.get("/audit-logs", headers=headers_a, params={"kind": "changes", "q": "UniqueAuditDept", "limit": 1, "offset": 1})
+    assert next_page.status_code == 200 and next_page.json() == []
+    unrelated = await client.get("/audit-logs", headers=headers_b, params={"kind": "changes", "q": "UniqueAuditDept"})
+    assert unrelated.status_code == 200 and unrelated.json() == []
+
+
     listed_b = await client.get("/audit-logs", headers=headers_b)
     assert listed_b.status_code == 200, listed_b.text
     rows_b = listed_b.json()

@@ -38,6 +38,7 @@ function refreshKind(path: string): "tenant" | "platform" | null {
   if (
     path === "/domains/context"
     || path.startsWith("/auth/login")
+    || path.startsWith("/auth/password-reset/")
     || ["/auth/google/login", "/auth/google/config", "/auth/google/challenge"].some(publicPath => path.startsWith(publicPath))
     || path.startsWith("/auth/register")
     || path.startsWith("/auth/refresh")

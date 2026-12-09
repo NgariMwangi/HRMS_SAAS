@@ -55,7 +55,7 @@ async def platform_login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account is not active",
         )
-    tokens = issue_token_pair(user_id=admin.id, email=admin.email, kind="platform")
+    tokens = issue_token_pair(user_id=admin.id, email=admin.email, kind="platform", auth_version=admin.auth_version)
     return PlatformTokenResponse(
         access_token=tokens.access_token,
         refresh_token=tokens.refresh_token,
@@ -92,13 +92,13 @@ async def platform_refresh(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
     admin = await session.get(PlatformAdmin, admin_id)
-    if admin is None or admin.status != "ACTIVE":
+    if admin is None or admin.status != "ACTIVE" or claims.get('auth_version', 0) != admin.auth_version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    tokens = issue_token_pair(user_id=admin.id, email=admin.email, kind="platform")
+    tokens = issue_token_pair(user_id=admin.id, email=admin.email, kind="platform", auth_version=admin.auth_version)
     return TokenPairResponse(
         access_token=tokens.access_token,
         refresh_token=tokens.refresh_token,

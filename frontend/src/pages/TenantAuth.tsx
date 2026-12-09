@@ -151,7 +151,10 @@ export default function TenantAuth() {
             {submitting ? "Please wait…" : mode === "register" ? "Create workspace" : "Continue"}
           </button>
         </form>
-        {mode === "login" && <p className="muted">Need an employee account or password reset? Contact your HR administrator.</p>}
+        {mode === "login" && <>
+          <p><Link className="quiet-link" to="/forgot-password">Forgot password?</Link></p>
+          <p className="muted">Need an employee account? Contact your HR administrator.</p>
+        </>}
       </div>
       {!domainCompany && <Link className="quiet-link" to="/admin/login">Platform admin</Link>}
     </AuthLayout>

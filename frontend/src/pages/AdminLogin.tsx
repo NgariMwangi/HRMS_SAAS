@@ -43,6 +43,7 @@ export default function AdminLogin() {
             {submitting ? "Please wait…" : "Continue"}
           </button>
         </form>
+        <p><Link className="quiet-link" to="/admin/forgot-password">Forgot password?</Link></p>
       </div>
       <Link className="quiet-link" to="/">Back to customer login</Link>
     </AuthLayout>

@@ -48,6 +48,7 @@ def _token_response(
         tenant_id=tenant.id,
         email=user.email,
         kind="tenant",
+        auth_version=user.auth_version,
     )
     return TokenResponse(
         access_token=tokens.access_token,
@@ -205,7 +206,7 @@ async def refresh(
         ) from exc
 
     user = await session.get(User, user_id)
-    if user is None or user.status != "ACTIVE" or user.tenant_id != tenant_id:
+    if user is None or user.status != "ACTIVE" or user.tenant_id != tenant_id or claims.get('auth_version', 0) != user.auth_version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
@@ -223,6 +224,7 @@ async def refresh(
         tenant_id=tenant.id,
         email=user.email,
         kind="tenant",
+        auth_version=user.auth_version,
     )
     return TokenPairResponse(
         access_token=tokens.access_token,

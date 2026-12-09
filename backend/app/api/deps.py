@@ -84,7 +84,7 @@ async def get_tenant_db(
                 {"tid": str(tenant_id)},
             )
             user = await session.get(User, user_id)
-            if user is None or user.status != "ACTIVE" or user.tenant_id != tenant_id:
+            if user is None or user.status != "ACTIVE" or user.tenant_id != tenant_id or payload.get('auth_version', 0) != user.auth_version:
                 raise _unauthorized("Invalid token")
             await require_domain_account(request, session, user)
             from app.services.tenant_modules import enforce_route
@@ -141,7 +141,7 @@ async def get_platform_db(
                 text("SELECT set_config('app.is_platform_admin', 'true', true)")
             )
             admin = await session.get(PlatformAdmin, admin_id)
-            if admin is None or admin.status != "ACTIVE":
+            if admin is None or admin.status != "ACTIVE" or payload.get('auth_version', 0) != admin.auth_version:
                 raise _unauthorized("Invalid token")
             session.info["platform_admin"] = True
             yield session

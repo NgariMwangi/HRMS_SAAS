@@ -38,6 +38,7 @@ const RecruitmentPage = lazy(() => import("./pages/app/Recruitment"));
 const ReportsPage = lazy(() => import("./pages/app/Reports"));
 import SettingsPage from "./pages/app/Settings";
 import TenantAuth from "./pages/TenantAuth";
+import PasswordRecovery from "./pages/PasswordRecovery";
 import EmployeeLogin from "./pages/EmployeeLogin";
 const EmployeePortal = lazy(() => import("./pages/EmployeePortal"));
 const PerformanceRecord = lazy(() => import("./pages/app/PerformanceRecord"));
@@ -70,6 +71,8 @@ export default function App() {
       <CompanyDomainProvider>
       <Routes>
         <Route path="/" element={<TenantAuth />} />
+        <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
+        <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
         <Route path="/employee/login" element={<EmployeeLogin />} />
         <Route path="/employee/:section?" element={<WorkspaceProvider employeePortal><Suspense fallback={<PageSkeleton />}><EmployeePortal /></Suspense></WorkspaceProvider>} />
         <Route path="/workspace" element={<Navigate to="/app" replace />} />
@@ -105,6 +108,8 @@ export default function App() {
           <Route path="settings" element={<SettingsPage />} />
         </Route>
         <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/forgot-password" element={<PasswordRecovery key="admin-forgot" platform />} />
+        <Route path="/admin/reset-password" element={<PasswordRecovery key="admin-reset" platform reset />} />
         <Route path="/admin" element={<AdminShell />}>
           <Route index element={<AdminOverview />} />
           <Route path="tenants" element={<AdminTenants />} />

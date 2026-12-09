@@ -33,6 +33,8 @@ from app.api.routes import (
 )
 
 api_router = APIRouter()
+from app.api.routes import password_reset
+api_router.include_router(password_reset.router)
 from app.api.routes import tenant_modules
 api_router.include_router(tenant_modules.router)
 from app.api.routes import legacy_import

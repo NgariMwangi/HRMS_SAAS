@@ -38,6 +38,7 @@ def _encode_token(
     token_use: TokenUse,
     expires_minutes: int,
     tenant_id: UUID | None = None,
+    auth_version: int = 0,
 ) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
@@ -46,6 +47,7 @@ def _encode_token(
         "email": email,
         "kind": kind,
         "token_use": token_use,
+        "auth_version": auth_version,
         "jti": str(uuid4()),
         "iat": now,
         "exp": now + timedelta(minutes=expires_minutes),
@@ -61,6 +63,7 @@ def create_access_token(
     email: str,
     tenant_id: UUID | None = None,
     kind: TokenKind = "tenant",
+    auth_version: int = 0,
 ) -> str:
     settings = get_settings()
     return _encode_token(
@@ -70,6 +73,7 @@ def create_access_token(
         token_use="access",
         expires_minutes=settings.access_token_expire_minutes,
         tenant_id=tenant_id,
+        auth_version=auth_version,
     )
 
 
@@ -79,6 +83,7 @@ def create_refresh_token(
     email: str,
     tenant_id: UUID | None = None,
     kind: TokenKind = "tenant",
+    auth_version: int = 0,
 ) -> str:
     settings = get_settings()
     return _encode_token(
@@ -88,6 +93,7 @@ def create_refresh_token(
         token_use="refresh",
         expires_minutes=settings.refresh_token_expire_minutes,
         tenant_id=tenant_id,
+        auth_version=auth_version,
     )
 
 
@@ -105,14 +111,15 @@ def issue_token_pair(
     email: str,
     tenant_id: UUID | None = None,
     kind: TokenKind = "tenant",
+    auth_version: int = 0,
 ) -> IssuedTokens:
     settings = get_settings()
     return IssuedTokens(
         access_token=create_access_token(
-            user_id=user_id, email=email, tenant_id=tenant_id, kind=kind
+            user_id=user_id, email=email, tenant_id=tenant_id, kind=kind, auth_version=auth_version
         ),
         refresh_token=create_refresh_token(
-            user_id=user_id, email=email, tenant_id=tenant_id, kind=kind
+            user_id=user_id, email=email, tenant_id=tenant_id, kind=kind, auth_version=auth_version
         ),
         expires_in=settings.access_token_expire_minutes * 60,
         refresh_expires_in=settings.refresh_token_expire_minutes * 60,

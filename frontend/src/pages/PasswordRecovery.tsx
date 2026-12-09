@@ -1,3 +1,4 @@
+import PasswordInput from "../components/PasswordInput";
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { adminSession, adminToken, api, tenantSession, tenantToken } from "../api";
@@ -39,8 +40,8 @@ export default function PasswordRecovery({reset = false, platform = false}: {res
       : reset && !token ? <p className="error" role="alert">This reset link is missing or invalid. Request a new link below.</p>
       : <form onSubmit={submit}>
         {reset ? <>
-          <label>New password<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} disabled={busy} /></label>
-          <label>Confirm new password<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} /></label>
+          <label>New password<PasswordInput required  minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} disabled={busy} /></label>
+          <label>Confirm new password<PasswordInput required  minLength={8} maxLength={72} autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} /></label>
           <p className="muted">Use at least 8 characters. Existing sessions will be signed out after you reset your password.</p>
         </> : <label>Login email<input required type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} disabled={busy} /></label>}
         {error && <p className="error" role="alert">{error}</p>}

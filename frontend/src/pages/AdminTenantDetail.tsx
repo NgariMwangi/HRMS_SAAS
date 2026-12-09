@@ -1,3 +1,4 @@
+import PasswordInput from "../components/PasswordInput";
 import OrganisationModules from "../components/OrganisationModules";
 import CompanyDomains from "../components/CompanyDomains";
 import { FormEvent, lazy, Suspense, useEffect, useMemo, useState } from "react";
@@ -1476,8 +1477,8 @@ function UserForm({
         <label>Name<input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} /></label>
         <label>Email<input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
         <label>Password
-          <input
-            type="password"
+          <PasswordInput
+            
             minLength={initial ? undefined : 8}
             required={!initial}
             placeholder={initial ? "Leave blank to keep" : ""}

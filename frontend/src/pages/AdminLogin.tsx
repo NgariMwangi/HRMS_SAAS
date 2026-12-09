@@ -1,3 +1,4 @@
+import PasswordInput from "../components/PasswordInput";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { adminToken, adminSession, api } from "../api";
@@ -37,7 +38,7 @@ export default function AdminLogin() {
         <p className="lede">Manage every tenant from one console.</p>
         <form onSubmit={onSubmit}>
           <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-          <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></label>
+          <label>Password<PasswordInput  value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></label>
           {error ? <p className="error">{error}</p> : null}
           <button className="btn" type="submit" disabled={submitting}>
             {submitting ? "Please wait…" : "Continue"}

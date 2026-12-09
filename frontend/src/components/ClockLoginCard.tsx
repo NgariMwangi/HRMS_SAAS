@@ -1,3 +1,4 @@
+import PasswordInput from "./PasswordInput";
 import { FormEvent, useEffect, useState } from "react";
 import { api, apiUrl } from "../api";
 import type { Employee } from "../types";
@@ -103,8 +104,8 @@ export function ClockLoginCard({
             {canEditLogin && !editing && <button className="btn ghost small" type="button" disabled={busy} onClick={() => { setEmail(employee.clock_login_email ?? ""); setEditing(true); setError(null); }}>Change login / reset password</button>}
             {canEditLogin && editing && <form onSubmit={saveLogin}><fieldset disabled={busy}><div className="form-grid">
               <label>Login email<input type="email" autoComplete="off" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-              <label>New password (optional)<input type="password" autoComplete="new-password" minLength={8} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} /></label>
-              <label>Confirm new password<input type="password" autoComplete="new-password" required={Boolean(password)} maxLength={72} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
+              <label>New password (optional)<PasswordInput  autoComplete="new-password" minLength={8} maxLength={72} value={password} onChange={e => setPassword(e.target.value)} /></label>
+              <label>Confirm new password<PasswordInput  autoComplete="new-password" required={Boolean(password)} maxLength={72} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
             </div><p className="muted">Leave both password fields blank to keep the existing password. This changes sign-in details, not the employee's work or personal email.</p><div className="actions"><button className="btn" type="submit">Save login</button><button className="btn ghost" type="button" onClick={() => { setEditing(false); setPassword(""); setConfirmation(""); setError(null); }}>Cancel</button></div></fieldset></form>}
             {canResetDevice && employee.has_clock_device ? (
               <button className="btn ghost small" type="button" disabled={busy} onClick={() => void unlock()}>
@@ -115,7 +116,7 @@ export function ClockLoginCard({
         ) : canManageHr ? (
           <form className="form-grid" onSubmit={createLogin}>
             <label>Email<input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-            <label>Password<input type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+            <label>Password<PasswordInput  autoComplete="new-password" required minLength={8} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
             <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Create login"}</button>
           </form>
         ) : (

@@ -1,3 +1,4 @@
+import PasswordInput from "./components/PasswordInput";
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, tenantToken } from "./api";
@@ -143,9 +144,9 @@ export default function TenantAuth() {
             </label>
             <label>
               Password
-              <input
+              <PasswordInput
                 required
-                type="password"
+                
                 minLength={8}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}

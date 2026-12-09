@@ -1,3 +1,4 @@
+import PasswordInput from "../components/PasswordInput";
 import { useCompanyDomain } from "../context/CompanyDomainContext";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -144,7 +145,7 @@ export default function TenantAuth() {
           <label>Email<input required type="email" autoComplete="email" {...bind("email")} /></label>
           <label>
             Password
-            <input required type="password" minLength={8} autoComplete={mode === "register" ? "new-password" : "current-password"} {...bind("password")} />
+            <PasswordInput required  minLength={8} autoComplete={mode === "register" ? "new-password" : "current-password"} {...bind("password")} />
           </label>
           {error ? <p className="error" role="alert">{error}</p> : null}
           <button className="btn" type="submit" disabled={submitting}>

@@ -1,3 +1,4 @@
+import PasswordInput from "./components/PasswordInput";
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { adminToken, api } from "./api";
@@ -50,9 +51,9 @@ export default function AdminLogin() {
             </label>
             <label>
               Password
-              <input
+              <PasswordInput
                 required
-                type="password"
+                
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />

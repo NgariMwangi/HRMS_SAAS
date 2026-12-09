@@ -1,0 +1,29 @@
+.candidate-detail-page, .candidate-applications { display: grid; gap: 20px; min-width: 0; }
+.candidate-detail-page .card + .card { margin-top: 0; }
+.candidate-overview { display: grid; grid-template-columns: minmax(220px, .8fr) minmax(0, 1.5fr); gap: 28px; align-items: start; }
+.candidate-overview h2 { font-size: 1.3rem; margin: 0 0 6px; }
+.candidate-contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.candidate-contact > div { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.candidate-contact span { color: var(--muted); font-size: .75rem; }
+.candidate-contact strong, .candidate-contact a { font-size: .9rem; font-weight: 500; }
+.candidate-profile-actions, .candidate-review-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.candidate-profile-actions:not(:empty) { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 16px; }
+.candidate-section-heading, .candidate-application-heading { display: flex; gap: 16px; justify-content: space-between; align-items: start; }
+.candidate-section-heading h2 { font-size: 1.2rem; margin-bottom: 5px; }
+.candidate-section-heading p, .candidate-application-heading p { font-size: .82rem; margin-top: 7px; }
+.candidate-application-heading h3 { margin: 0; font-size: 1.1rem; }
+.candidate-review-actions:not(:empty) { margin: 18px 0; }
+.candidate-documents { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.candidate-documents h4 { margin: 0 0 10px; }
+.candidate-documents > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.candidate-documents > div > div { padding: 16px; border: 1px solid var(--line); background: var(--hover); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
+.candidate-notes { margin-top: 12px; }
+.candidate-notes p { padding: 8px 0; font-size: .9rem; }
+.candidate-application-id { color: var(--muted); font-size: .72rem; margin-top: 20px; overflow-wrap: anywhere; }
+.candidate-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
+.candidate-timeline { padding: 20px; }
+.candidate-timeline > div { border-left: 2px solid var(--line); padding: 0 0 22px 16px; }
+.candidate-timeline > div:last-child { padding-bottom: 0; }
+.candidate-timeline small { display: block; color: var(--muted); margin-top: 6px; font-size: .75rem; }
+@media (max-width: 1000px) { .candidate-overview, .candidate-secondary { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 650px) { .candidate-contact, .candidate-documents > div { grid-template-columns: minmax(0, 1fr); } .candidate-section-heading, .candidate-application-heading { flex-wrap: wrap; } }

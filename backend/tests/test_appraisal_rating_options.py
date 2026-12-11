@@ -25,9 +25,9 @@ def test_rating_options_validation_and_legacy_defaults():
 def test_mixed_scales_and_zero_ratings_normalise_without_changing_weights():
     record = SimpleNamespace(criteria=[criterion(options=[0, 50, 100]), criterion('behaviour', [1, 2, 3], 'BEHAVIOUR')], manager_review={'responses': [{'criterion_id': 'objective', 'rating': 100}, {'criterion_id': 'behaviour', 'rating': 2}]})
     review = SimpleNamespace(template_snapshot={'weighted': False})
-    assert score(record, review)['score'] == '90.00'
+    assert score(record, review)['score'] == '83.33'
     record.manager_review['responses'][0]['rating'] = 0
-    assert score(record, review)['score'] == '20.00'
+    assert score(record, review)['score'] == '33.33'
     record.criteria = [criterion('one', [0, '.5', 1], weight=25), criterion('two', [0, 100], weight=75)]
     record.manager_review = {'responses': [{'criterion_id': 'one', 'rating': '.5'}, {'criterion_id': 'two', 'rating': 100}]}
     review.template_snapshot['weighted'] = True
@@ -60,7 +60,7 @@ async def test_individual_scale_snapshot_and_manager_submission(client):
     valid = assessment(record, True)
     valid['responses'][0]['rating'] = 100
     record = await request(client, 'PUT', f"/records/{record['id']}/manager-review", state['mh'], valid)
-    assert record['result']['score'] == '88.00'
+    assert record['result']['score'] == '80.00'
     assert record['result']['unit'] == 'percent'
     # The scale cannot be changed once the appraisal is in progress.
     await request(client, 'PUT', f"/records/{record['id']}/prepare", state['hr'], dict(version=record['version'], manager_id=record['manager_id'], criteria=[criterion()], ready=True), 403)
@@ -82,3 +82,50 @@ def test_percentage_uses_maximum_without_rescaling_minimum():
     result = score(record, SimpleNamespace(template_snapshot={'weighted': False}))
     assert result['score'] == '75.00'
     assert result['unit'] == 'percent'
+
+
+def test_legacy_behaviours_become_objectives_without_section_split():
+    objective = criterion('one', [0, 100], weight=2)
+    legacy = {**criterion('two', [0, 100]), 'section': 'BEHAVIOUR', 'weight': 0}
+    parsed = Criterion.model_validate(legacy)
+    assert parsed.weight == 1
+    validate_form([objective, legacy], True)
+    record = SimpleNamespace(criteria=[objective, legacy], manager_review={'responses': [{'criterion_id': 'one', 'rating': 100}, {'criterion_id': 'two', 'rating': 0}]})
+    assert score(record, SimpleNamespace(template_snapshot={'weighted': True}))['score'] == '66.67'
+
+
+def test_configurable_sections_validate_and_score():
+    sections = [{'id': 'delivery', 'name': 'Delivery', 'percentage': 60}, {'id': 'growth', 'name': 'Growth', 'percentage': 40}]
+    criteria = [{**criterion('one', [0, 100], weight=2), 'section': 'delivery'}, {**criterion('two', [0, 100], weight=6), 'section': 'delivery'}, {**criterion('three', [0, 100], weight=3), 'section': 'growth'}]
+    validate_form(criteria, True, sections=sections)
+    record = SimpleNamespace(criteria=criteria, manager_review={'responses': [{'criterion_id': 'one', 'rating': 0}, {'criterion_id': 'two', 'rating': 100}, {'criterion_id': 'three', 'rating': 50}]})
+    result = score(record, SimpleNamespace(template_snapshot={'weighted': True, 'sections': sections}))
+    assert result['sections'] == {'delivery': '75.00', 'growth': '50.00'}
+    assert result['score'] == '65.00'
+    # Objective weights can total 8 or 3; only section percentages total 100.
+    for invalid in [[{**sections[0], 'percentage': 30}, sections[1]], [sections[0], {**sections[1], 'id': 'delivery'}], [sections[0], {**sections[1], 'name': 'delivery'}]]:
+        with pytest.raises(HTTPException): validate_form(criteria, True, sections=invalid)
+    with pytest.raises(HTTPException): validate_form(criteria[:2], True, sections=sections)
+    with pytest.raises(HTTPException): validate_form([{**criteria[0], 'section': 'unknown'}, *criteria[1:]], True, sections=sections)
+
+
+@pytest.mark.usefixtures('clean_tenant_tables')
+async def test_section_configuration_saved_snapshotted_and_enforced(client):
+    state = await setup(client)
+    sections = [{'id': 'delivery', 'name': 'Delivery', 'percentage': 60}, {'id': 'team', 'name': 'Team objectives', 'percentage': 40}]
+    criteria = [{**c, 'section': sections[index]['id']} for index, c in enumerate(state['template']['criteria'])]
+    template = await request(client, 'PUT', f"/templates/{state['template']['id']}?company_id={state['cid']}", state['hr'], dict(name='Sectioned form', weighted=False, sections=sections, criteria=criteria, version=state['template']['version']))
+    assert template['sections'][0]['name'] == 'Delivery'
+    review = await request(client, 'POST', f"/reviews?company_id={state['cid']}", state['hr'], {**state['review_data'], 'name': 'Sectioned review'}, 201)
+    records = await request(client, 'GET', f"/records?company_id={state['cid']}&scope=manage&review_id={review['id']}", state['hr'])
+    state.update(review=review, records=records)
+    # Changing the template later cannot change a review's agreed section shares.
+    await request(client, 'PUT', f"/templates/{template['id']}?company_id={state['cid']}", state['hr'], dict(name='Updated form', weighted=False, sections=[{**sections[0], 'percentage': 50}, {**sections[1], 'percentage': 50}], criteria=criteria, version=template['version']))
+    invalid = [{**c, 'section': 'missing'} for c in records[0]['criteria']]
+    await request(client, 'PUT', f"/records/{records[0]['id']}/prepare", state['hr'], dict(version=records[0]['version'], manager_id=records[0]['manager_id'], criteria=invalid, ready=True), 400)
+    record = await ready_and_publish(client, state)
+    assert Decimal(record['review']['template_snapshot']['sections'][0]['percentage']) == 60
+    record = await request(client, 'PUT', f"/records/{record['id']}/self-review", state['ah'], assessment(record))
+    record = await request(client, 'PUT', f"/records/{record['id']}/manager-review", state['mh'], assessment(record, True))
+    assert record['result']['sections'] == {'delivery': '80.00', 'team': '60.00'}
+    assert record['result']['score'] == '72.00'

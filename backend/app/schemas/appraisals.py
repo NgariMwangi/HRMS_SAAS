@@ -23,7 +23,7 @@ def default_rating_options():
 
 class Criterion(Input):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), min_length=1, max_length=80)
-    section: Literal["OBJECTIVE", "BEHAVIOUR"] = "OBJECTIVE"
+    section: str = Field(default="OBJECTIVE", min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=200)
     expected: str = Field(min_length=1, max_length=2000)
     evidence: str = Field(default="", max_length=2000)
@@ -33,15 +33,24 @@ class Criterion(Input):
 
     @model_validator(mode='after')
     def ordered_ratings(self):
+        if self.section == 'BEHAVIOUR' and self.weight == 0:
+            self.weight = Decimal(1)
         scores = [option.score for option in self.rating_options]
         if any(right <= left for left, right in zip(scores, scores[1:])):
             raise ValueError('Rating scores must be unique and ordered from lowest to highest')
         return self
 
 
+class AppraisalSection(Input):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), min_length=1, max_length=80)
+    name: str = Field(min_length=1, max_length=120)
+    percentage: Decimal = Field(gt=0, le=100, decimal_places=2)
+
+
 class TemplateInput(Input):
     name: str = Field(min_length=1, max_length=160)
     weighted: bool = False
+    sections: list[AppraisalSection] = Field(default_factory=list, max_length=20)
     criteria: list[Criterion] = Field(min_length=1, max_length=50)
     version: int | None = Field(default=None, ge=1)
 

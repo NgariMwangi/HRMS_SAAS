@@ -4,7 +4,7 @@ This replaces the normal workspace performance experience. Existing performance 
 
 ## HR setup
 
-1. Open **Performance → Templates**. Create a reusable form for a department/job. Start with the supplied example, then write clear work objectives and working-behaviour standards.
+1. Open **Performance → Templates**. Create a reusable form for a department/job. Start with the supplied example, then write clear work objectives.
 2. Open **Manage appraisals → Create review**. Enter the performance period, employee deadline, manager/discussion deadline and acknowledgement deadline. Select a template and participants. Branch, department and name filters help with selection.
 3. Choose whether HR or assigned managers prepare individual objectives. Save the draft. Supervisors are suggested as appraisers, but HR must resolve missing assignments.
 4. Open each participant's form. Add/edit/remove individual objectives, specify expected results, evidence and optional due dates. Copy objectives from another participant when useful. These changes never alter the shared template or other employees' forms.
@@ -31,11 +31,15 @@ Deadlines flag overdue work and drive reminders; they do not prevent late submis
 
 ## Scoring
 
-Each objective and behaviour has its own manager rating options, set in the template or while preparing an employee's form before publication. Choose a 1–5, 1–3 or 0–100 preset, or enter custom scores and descriptions. Define 2–20 options in ascending order, with unique scores from 0 to 1000 and up to two decimal places. Managers must choose one of the agreed options and provide a supporting comment at submission. Published forms retain their agreed scales; existing forms without custom options keep the original five levels.
+Each objective has its own manager rating options, set in the template or while preparing an employee's form before publication. Choose a 1–5, 1–3 or 0–100 preset, or enter custom scores and descriptions. Define 2–20 options in ascending order, with unique scores from 0 to 1000 and up to two decimal places. Managers must choose one of the agreed options and provide a supporting comment at submission. Published forms retain their agreed scales; existing forms without custom options keep the original five levels.
 
 For newly calculated results, each selected score is divided by its criterion's maximum score and multiplied by 100. For example, 30 out of 40 contributes 75%. Results include `unit: percent`; previously stored results retain their original scale.
 
-Objectives use equal weights or positive relative weights totaling any amount. Each objective contributes its weight divided by the total objective weight. Behaviours have equal weight. When both sections exist, objectives contribute 70% and behaviours 30%; a single section contributes 100%. Scores use Decimal arithmetic rounded half-up to two decimals. Scores and weights do not need to total 100.
+HR can keep a single objective list, or enable **Group objectives into sections** in the template. Each section has a name and a percentage contribution; section contributions must total 100%. Assign every objective to a section and include at least one objective per section. For example, Delivery at 60% and Growth at 40% combine section results of 75% and 50% into an overall 65%.
+
+Objectives use equal weights or positive relative weights totaling any amount within each section. These objective weights and rating scores do not need to total 100. Without sections, all objectives contribute to one result. With sections, calculate each section's result first, then combine using its agreed percentage. Template section settings are snapshotted when a review is created; later template edits affect future reviews. Previously stored results remain unchanged. Backend Decimal arithmetic rounds results half-up to two decimals.
+
+Migration `062_appraisal_sections` adds the template section configuration. Existing templates default to a single objective list; existing review snapshots are retained.
 
 
 ## Access, reporting and notifications
@@ -65,7 +69,7 @@ cd ..\frontend
 npm run build
 ```
 
-The replacement workflow tests exercise independent progression, submission privacy, fixed-scale weighted scores, appraiser and company boundaries, template snapshots, competing saves, correction loops, acknowledgement/disagreement, deadline closure, reopening and post-completion development progress. The older tests continue checking legacy behavior and the rest of the HRMS.
+The replacement workflow tests exercise independent progression, submission privacy, custom-scale percentage scores and objectives-only weighting, appraiser and company boundaries, template snapshots, competing saves, correction loops, acknowledgement/disagreement, deadline closure, reopening and post-completion development progress. The older tests continue checking legacy behavior and the rest of the HRMS.
 
 ## Verification on 3 November 2026
 

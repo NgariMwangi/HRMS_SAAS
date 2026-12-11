@@ -13,7 +13,7 @@ from app.models import AuditLog, Branch, Company, Department, Employee, Employee
 from app.models.appraisals import AppraisalReview, AppraisalTemplate, EmployeeAppraisal
 from app.models.performance import PerformanceNotification
 from app.services.access import permissions_for, require_permission
-from app.schemas.appraisals import Criterion
+from app.schemas.appraisals import Criterion, AppraisalSection
 
 
 def fail(message, code=400):
@@ -106,12 +106,23 @@ async def notify(session, record, message, employee_ids=None, hr=False, kind="ev
     return created
 
 
-def validate_form(criteria, weighted, review=None):
+def validate_form(criteria, weighted, review=None, sections=None):
     parsed = [Criterion.model_validate(c) for c in criteria]
     if not parsed or len({c.id for c in parsed}) != len(parsed):
         fail("Add assessment criteria with unique identifiers")
-    objectives = [c for c in parsed if c.section == "OBJECTIVE"]
-    if weighted and any(c.weight <= 0 for c in objectives):
+    configured = sections if sections is not None else (review.template_snapshot.get("sections", []) if review else [])
+    groups = [AppraisalSection.model_validate(section) for section in configured]
+    if groups:
+        ids = {section.id for section in groups}
+        if len(ids) != len(groups) or len({section.name.casefold() for section in groups}) != len(groups):
+            fail("Use unique section names and identifiers")
+        if sum((section.percentage for section in groups), Decimal(0)) != Decimal(100):
+            fail("Section contributions must total 100%")
+        if any(c.section not in ids for c in parsed):
+            fail("Choose a configured section for every objective")
+        if any(not any(c.section == section.id for c in parsed) for section in groups):
+            fail("Add at least one objective to every section")
+    if weighted and any(c.weight <= 0 for c in parsed):
         fail("Every weighted objective needs a positive weight")
     if review and any(c.due_date and not review.start_date <= c.due_date <= review.end_date for c in parsed):
         fail("Objective due dates must fall within the performance period")
@@ -121,7 +132,10 @@ async def save_template(session, user, company_id, payload, identity=None):
     await require_permission(session, user, "performance.manage_cycles")
     await company_for_tenant(session, company_id, user.tenant_id)
     criteria = [c.model_dump(mode="json") for c in payload.criteria]
-    validate_form(criteria, payload.weighted)
+    sections = [section.model_dump(mode="json") for section in payload.sections]
+    if not sections:
+        criteria = [{**c, "section": "OBJECTIVE"} for c in criteria]
+    validate_form(criteria, payload.weighted, sections=sections)
     if identity:
         value = await get(session, user, AppraisalTemplate, identity, True)
         if value.company_id != company_id:
@@ -130,7 +144,7 @@ async def save_template(session, user, company_id, payload, identity=None):
     else:
         value = AppraisalTemplate(tenant_id=user.tenant_id, company_id=company_id, version=1)
         session.add(value)
-    value.name, value.weighted, value.criteria = payload.name, payload.weighted, criteria
+    value.name, value.weighted, value.criteria, value.sections = payload.name, payload.weighted, criteria, sections
     await session.flush()
     await event(session, user, value, "template_saved")
     return row(value)
@@ -157,7 +171,7 @@ async def save_review(session, user, company_id, payload, identity=None):
         existing = await session.scalar(select(EmployeeAppraisal.id).where(EmployeeAppraisal.review_id == review.id)) if review.id else None
         if existing:
             fail("Create a new draft to use another template; existing individual forms are preserved")
-        review.template_snapshot = dict(id=str(template.id), name=template.name, weighted=template.weighted, criteria=template.criteria)
+        review.template_snapshot = dict(id=str(template.id), name=template.name, weighted=template.weighted, criteria=template.criteria, sections=template.sections)
     session.add(review)
     await session.flush()
     available = {str(p["id"]): p for p in await people(session, user, company_id)}
@@ -309,27 +323,32 @@ def responses_valid(record, payload, manager):
     criteria = {c['id']: Criterion.model_validate(c) for c in record.criteria}
     for response in payload.responses:
         if response.rating is not None and response.rating not in {option.score for option in criteria[response.criterion_id].rating_options}:
-            fail('Choose a rating defined for this objective or behaviour')
+            fail('Choose a rating defined for this objective')
 
 
 def score(record, review):
+    validate_form(record.criteria, review.template_snapshot["weighted"], sections=review.template_snapshot.get("sections", []))
     raw = {r['criterion_id']: Decimal(str(r['rating'])) for r in record.manager_review['responses']}
     ratings = {}
     for value in record.criteria:
         criterion = Criterion.model_validate(value)
         maximum = criterion.rating_options[-1].score
         ratings[criterion.id] = raw[criterion.id] * Decimal(100) / maximum
+    criteria = [Criterion.model_validate(c) for c in record.criteria]
+    weighted = review.template_snapshot["weighted"]
+    configured = review.template_snapshot.get("sections", [])
+    groups = [AppraisalSection.model_validate(section) for section in configured]
     sections = {}
-    for section in ("OBJECTIVE", "BEHAVIOUR"):
-        criteria = [c for c in record.criteria if c["section"] == section]
-        if not criteria:
-            continue
-        weighted = section == "OBJECTIVE" and review.template_snapshot["weighted"]
-        denominator = sum((Decimal(c["weight"]) for c in criteria), Decimal(0)) if weighted else Decimal(len(criteria))
-        sections[section] = sum((ratings[c["id"]] * (Decimal(c["weight"]) if weighted else 1) for c in criteria), Decimal(0)) / denominator
-    total = sections["OBJECTIVE"] * Decimal("0.7") + sections["BEHAVIOUR"] * Decimal("0.3") if len(sections) == 2 else next(iter(sections.values()))
+    for identity in ([group.id for group in groups] if groups else ["OBJECTIVE"]):
+        members = [c for c in criteria if c.section == identity] if groups else criteria
+        weights = {c.id: c.weight if weighted else Decimal(1) for c in members}
+        denominator = sum(weights.values(), Decimal(0))
+        if denominator <= 0:
+            fail("Every section needs objectives with positive weights")
+        sections[identity] = sum((ratings[c.id] * weights[c.id] for c in members), Decimal(0)) / denominator
+    total = sum((sections[group.id] * group.percentage / Decimal(100) for group in groups), Decimal(0)) if groups else sections["OBJECTIVE"]
     total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return dict(score=str(total), unit="percent", rating="Overall performance", sections={k: str(v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) for k, v in sections.items()})
+    return dict(score=str(total), unit="percent", rating="Overall performance", sections={key: str(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) for key, value in sections.items()})
 
 
 async def assess(session, user, identity, payload, manager=False):

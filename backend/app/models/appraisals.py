@@ -12,6 +12,7 @@ class AppraisalTemplate(PerformanceRow, Base):
     __tablename__ = "appraisal_templates"
     name: Mapped[str] = mapped_column(String(160))
     weighted: Mapped[bool] = mapped_column(Boolean, default=False)
+    sections: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
     criteria: Mapped[list] = mapped_column(JSONB)
     version: Mapped[int] = mapped_column(Integer, default=1)
 

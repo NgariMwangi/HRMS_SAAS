@@ -1,38 +1,65 @@
 import { FormEvent, useState } from "react";
-import type { AppraisalPerson, AppraisalTemplate, Criterion, Review, SimpleAppraisal } from "./appraisalTypes";
+import type { AppraisalPerson, AppraisalTemplate, AppraisalSection, Criterion, Review, SimpleAppraisal } from "./appraisalTypes";
 import { newCriterion, starterCriteria, criterionRatings, defaultRatingOptions } from "./appraisalTypes";
 
-export function CriteriaEditor({ value, onChange, weighted }: { value: Criterion[]; onChange: (value: Criterion[]) => void; weighted: boolean }) {
+const prepareObjective = (c: Criterion, sections: AppraisalSection[]): Criterion => ({...c, section: sections.length ? c.section : "OBJECTIVE", weight: c.section === "BEHAVIOUR" && !Number(c.weight) ? 1 : c.weight});
+
+export function CriteriaEditor({ value, onChange, weighted, sections = [] }: { value: Criterion[]; onChange: (value: Criterion[]) => void; weighted: boolean; sections?: AppraisalSection[] }) {
   const patch = (id: string, data: Partial<Criterion>) => onChange(value.map(c => c.id === id ? { ...c, ...data } : c));
-  const weight = value.filter(c => c.section === "OBJECTIVE").reduce((sum, c) => sum + Number(c.weight || 0), 0);
+  const weight = value.reduce((sum, c) => sum + Number(c.weight || 0), 0);
   return <div className="ap-criteria-editor">
     <p className="muted">Use responsibilities and objectives already communicated to the employee. Explain what success looks like.</p>
-    {value.map((c, index) => <fieldset className="ap-criterion" key={c.id}><legend>{c.section === "OBJECTIVE" ? "Objective" : "Working behaviour"} {index + 1}</legend><div className="form-grid">
+    {value.map((c, index) => <fieldset className="ap-criterion" key={c.id}><legend>Objective {index + 1}</legend><div className="form-grid">
+      {sections.length > 0 && <label>Section<select required value={c.section} onChange={e => patch(c.id, {section: e.target.value})}><option value="" disabled>Choose a section</option>{sections.map(section => <option key={section.id} value={section.id}>{section.name || "Untitled section"} ({section.percentage}%)</option>)}</select></label>}
       <label>Title<input required maxLength={200} value={c.title} onChange={e => patch(c.id, { title: e.target.value })} /></label>
-      <label>Section<select value={c.section} onChange={e => patch(c.id, { section: e.target.value as Criterion["section"] })}><option value="OBJECTIVE">Work results / individual objective</option><option value="BEHAVIOUR">Working behaviour</option></select></label>
       <label className="span-2">Expected result or standard<textarea required maxLength={2000} rows={2} value={c.expected} onChange={e => patch(c.id, { expected: e.target.value })} /></label>
       <label>How achievement will be checked<textarea rows={2} maxLength={2000} value={c.evidence} onChange={e => patch(c.id, { evidence: e.target.value })} /></label>
       <label>Due date (optional)<input type="date" value={c.due_date || ""} onChange={e => patch(c.id, { due_date: e.target.value || null })} /></label>
-      {weighted && c.section === "OBJECTIVE" && <label>Objective weight<input type="number" required min={0.01} step="0.01" value={c.weight} onChange={e => patch(c.id, { weight: e.target.value })} /></label>}
-    </div><RatingScaleEditor criterion={c} onChange={options => patch(c.id, {rating_options: options})} /><button type="button" className="btn ghost small" disabled={value.length === 1} onClick={() => onChange(value.filter(item => item.id !== c.id))}>Remove criterion</button></fieldset>)}
-    <div className="actions"><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, newCriterion()])}>+ Add individual objective</button><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, newCriterion("BEHAVIOUR")])}>+ Add working behaviour</button>{weighted && <strong>Total objective weight: {weight}</strong>}</div>
+      {weighted && <label>Objective weight<input type="number" required min={0.01} step="0.01" value={c.weight} onChange={e => patch(c.id, { weight: e.target.value })} /></label>}
+    </div><RatingScaleEditor criterion={c} onChange={options => patch(c.id, {rating_options: options})} /><button type="button" className="btn ghost small" disabled={value.length === 1} onClick={() => onChange(value.filter(item => item.id !== c.id))}>Remove objective</button></fieldset>)}
+    <div className="actions"><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, {...newCriterion(), section: sections[0]?.id || "OBJECTIVE"}])}>+ Add individual objective</button>{weighted && <strong>Total objective weight: {weight}</strong>}</div>
   </div>;
 }
 
 export function TemplateEditor({ value, save, cancel, busy }: { value?: AppraisalTemplate; save: (data: unknown) => Promise<void>; cancel: () => void; busy: boolean }) {
   const [name, setName] = useState(value?.name || "");
   const [weighted, setWeighted] = useState(value?.weighted || false);
-  const [criteria, setCriteria] = useState<Criterion[]>(value?.criteria || starterCriteria());
-  return <form className="card card-pad ap-form" onSubmit={e => { e.preventDefault(); void save({ name, weighted, criteria, version: value?.version }); }}><h2>{value ? "Edit template" : "Create appraisal template"}</h2><p>Templates provide a starting point. Each employee's form can be tailored before publication; existing reviews keep their original template.</p>
+  const [sections, setSections] = useState<AppraisalSection[]>(value?.sections || []);
+  const [criteria, setCriteria] = useState<Criterion[]>(value?.criteria.map(c => prepareObjective(c, value.sections || [])) || starterCriteria());
+  return <form className="card card-pad ap-form" onSubmit={e => { e.preventDefault(); void save({ name, weighted, sections, criteria, version: value?.version }); }}><h2>{value ? "Edit template" : "Create appraisal template"}</h2><p>Templates provide a starting point. Each employee's form can be tailored before publication; existing reviews keep their original template.</p>
     <label>Template name<input required maxLength={160} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sales staff appraisal" /></label>
     <label className="ap-check"><input type="checkbox" checked={weighted} onChange={e => setWeighted(e.target.checked)} />Use weighted individual objectives</label>
-    <ScoringNote weighted={weighted} /><CriteriaEditor value={criteria} onChange={setCriteria} weighted={weighted} />
+    <SectionsEditor sections={sections} criteria={criteria} change={(next, objectives) => {setSections(next); setCriteria(objectives);}} /><ScoringNote weighted={weighted} sections={sections} /><CriteriaEditor value={criteria} onChange={setCriteria} weighted={weighted} sections={sections} />
     <div className="actions"><button className="btn" disabled={busy}>Save template</button><button className="btn ghost" type="button" disabled={busy} onClick={cancel}>Cancel</button></div>
   </form>;
 }
 
-export function ScoringNote({ weighted }: { weighted: boolean }) {
-  return <p className="ap-note">Manager ratings use the options defined on each objective or behaviour. The overall result is a percentage: each selected score is divided by that objective's maximum score and multiplied by 100. Scores and weights do not need to total 100. {weighted ? "Objective weights can total any positive amount. Each objective contributes its weight divided by the total weight." : "Objectives have equal weight."} Working behaviours have equal weight. When both sections are present, work results contribute 70% and behaviours 30%; a single section contributes 100%. Employee comments do not change the score.</p>;
+export function ScoringNote({ weighted, sections = [] }: { weighted: boolean; sections?: AppraisalSection[] }) {
+  return <p className="ap-note">Manager ratings use the options defined on each objective. The overall result is a percentage: each selected score is divided by that objective's maximum score and multiplied by 100. Scores and weights do not need to total 100. {weighted ? "Objective weights can total any positive amount. Each objective contributes its weight divided by the total weight within its section." : "Objectives have equal weight."} {sections.length ? ` Section contributions: ${sections.map(section => `${section.name} ${section.percentage}%`).join(", ")}.` : " All objectives contribute to one overall result."} Employee comments do not change the score.</p>;
+}
+
+function SectionsEditor({sections, criteria, change}: {sections: AppraisalSection[]; criteria: Criterion[]; change: (sections: AppraisalSection[], criteria: Criterion[]) => void}) {
+  const enabled = sections.length > 0;
+  const total = sections.reduce((sum, section) => sum + Number(section.percentage || 0), 0);
+  const patch = (id: string, data: Partial<AppraisalSection>) => change(sections.map(section => section.id === id ? {...section, ...data} : section), criteria);
+  return <fieldset className="ap-criterion"><legend>Objective organisation</legend>
+    <label className="ap-check"><input type="checkbox" checked={enabled} onChange={event => {
+      const next = event.target.checked ? [{id: crypto.randomUUID(), name: "Objectives", percentage: 100}] : [];
+      change(next, criteria.map(c => ({...c, section: next[0]?.id || "OBJECTIVE"})));
+    }} />Group objectives into sections</label>
+    {enabled && <><p>Set each section's contribution to the overall result. Section percentages must total 100%; objective scores and weights can total any amount.</p>
+      {sections.map(section => <div className="form-grid" key={section.id}>
+        <label>Section name<input required maxLength={120} value={section.name} onChange={event => patch(section.id, {name: event.target.value})} /></label>
+        <label>Contribution (%)<input required type="number" min={0.01} max={100} step="0.01" value={section.percentage} onChange={event => patch(section.id, {percentage: event.target.value})} /></label>
+        <button className="btn ghost small" type="button" disabled={sections.length <= 1} onClick={() => {
+          const next = sections.filter(item => item.id !== section.id);
+          change(next, criteria.map(c => c.section === section.id ? {...c, section: next[0].id} : c));
+        }}>Remove section</button>
+      </div>)}
+      <p className={Math.abs(total - 100) > 0.001 ? "error" : "muted"}>Total section contribution: {Number(total.toFixed(2))}% / 100%</p>
+      <button className="btn ghost small" type="button" disabled={sections.length >= 20} onClick={() => change([...sections, {id: crypto.randomUUID(), name: "", percentage: 0}], criteria)}>Add section</button>
+    </>}
+  </fieldset>;
 }
 
 export function ReviewEditor({ value, records, people, templates, save, cancel, busy }: { value?: Review; records: SimpleAppraisal[]; people: AppraisalPerson[]; templates: AppraisalTemplate[]; save: (data: unknown) => Promise<void>; cancel: () => void; busy: boolean }) {
@@ -57,12 +84,12 @@ export function ReviewEditor({ value, records, people, templates, save, cancel, 
 }
 
 export function PreparationEditor({ record, people, peers, save, busy }: { record: SimpleAppraisal; people: AppraisalPerson[]; peers: SimpleAppraisal[]; save: (data: unknown) => Promise<void>; busy: boolean }) {
-  const [criteria, setCriteria] = useState(record.criteria); const [manager, setManager] = useState(record.manager_id || ""); const [copyFrom, setCopyFrom] = useState("");
+  const [criteria, setCriteria] = useState(record.criteria.map(c => prepareObjective(c, record.review.template_snapshot.sections || []))); const [manager, setManager] = useState(record.manager_id || ""); const [copyFrom, setCopyFrom] = useState("");
   return <form className="card card-pad ap-form" onSubmit={e => { e.preventDefault(); void save({ version: record.version, manager_id: manager || null, criteria, ready: (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "ready" }); }}>
     <h2>Prepare {record.context.employee_name}'s appraisal</h2><p>Changes here affect this employee only. Confirm the objectives and appraiser before marking the form ready.</p>
     {record.permissions.hr ? <label>Assigned appraiser<select value={manager} onChange={e => setManager(e.target.value)}><option value="">Select an appraiser</option>{people.filter(p => p.id !== record.employee_id).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label> : <p><strong>Appraiser:</strong> {record.context.manager_name}. Contact HR to change this assignment.</p>}
-    {peers.some(p => p.id !== record.id) && <div className="ap-copy"><label>Copy individual objectives from another participant<select value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">Choose an employee</option>{peers.filter(p => p.id !== record.id).map(p => <option key={p.id} value={p.id}>{p.context.employee_name}</option>)}</select></label><button className="btn ghost small" type="button" disabled={!copyFrom} onClick={() => { const source = peers.find(p => p.id === copyFrom); if (source) setCriteria([...criteria.filter(c => c.section !== "OBJECTIVE"), ...source.criteria.filter(c => c.section === "OBJECTIVE").map(c => ({ ...c, id: crypto.randomUUID() }))]); }}>Replace this employee's objectives with a copy</button></div>}
-    <ScoringNote weighted={record.review.template_snapshot.weighted} /><CriteriaEditor value={criteria} onChange={setCriteria} weighted={record.review.template_snapshot.weighted} />
+    {peers.some(p => p.id !== record.id) && <div className="ap-copy"><label>Copy individual objectives from another participant<select value={copyFrom} onChange={e => setCopyFrom(e.target.value)}><option value="">Choose an employee</option>{peers.filter(p => p.id !== record.id).map(p => <option key={p.id} value={p.id}>{p.context.employee_name}</option>)}</select></label><button className="btn ghost small" type="button" disabled={!copyFrom} onClick={() => { const source = peers.find(p => p.id === copyFrom); if (source) setCriteria(source.criteria.map(c => ({ ...prepareObjective(c, record.review.template_snapshot.sections || []), id: crypto.randomUUID() }))); }}>Replace this employee's objectives with a copy</button></div>}
+    <ScoringNote weighted={record.review.template_snapshot.weighted} sections={record.review.template_snapshot.sections} /><CriteriaEditor value={criteria} onChange={setCriteria} weighted={record.review.template_snapshot.weighted} sections={record.review.template_snapshot.sections} />
     <div className="actions"><button className="btn ghost" disabled={busy} value="draft">Save preparation draft</button><button className="btn" disabled={busy} value="ready">Save and mark form ready</button></div>
   </form>;
 }

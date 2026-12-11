@@ -45,7 +45,7 @@ async def ready_and_publish(client, s):
 
 
 def assessment(record, manager=False, submit=True):
-    return dict(version=record["version"], responses=[dict(criterion_id=c["id"], comment="Specific supporting evidence", rating=(4 if c["section"] == "OBJECTIVE" else 3) if manager else None) for c in record["criteria"]], achievements="Retained customers", summary="Good overall performance" if manager else "", submit=submit)
+    return dict(version=record["version"], responses=[dict(criterion_id=c["id"], comment="Specific supporting evidence", rating=(3 if c["id"] == "behaviour" else 4) if manager else None) for c in record["criteria"]], achievements="Retained customers", summary="Good overall performance" if manager else "", submit=submit)
 
 
 async def advance_to_hr(client, s, r):
@@ -69,14 +69,14 @@ async def test_independent_appraisal_workflow_privacy_scores_and_history(client)
     employee_view = await request(client, "GET", f"/records/{r['id']}", s["ah"])
     assert employee_view["manager_review"] == employee_view["result"] == employee_view["discussion"] == {}
     assert all("previous" not in item for item in employee_view["history"])
-    assert r["result"]["score"] == "74.00"
+    assert r["result"]["score"] == "79.80"
     other = await request(client, "GET", f"/records?company_id={s['cid']}&scope=my", s["bh"])
     assert other[0]["status"] == "SELF_REVIEW"  # No whole-company stage switch.
     # HR cannot edit manager ratings; it can publish or return them.
     await request(client, "PUT", f"/records/{r['id']}/manager-review", s["hr"], assessment(r, True), 403)
     r = await request(client, "POST", f"/records/{r['id']}/action", s["hr"], dict(version=r["version"], action="PUBLISH"))
     employee_view = await request(client, "GET", f"/records/{r['id']}", s["ah"])
-    assert employee_view["result"]["score"] == "74.00"
+    assert employee_view["result"]["score"] == "79.80"
     # HR cannot close prematurely, and disagreement still completes receipt.
     await request(client, "POST", f"/records/{r['id']}/action", s["hr"], dict(version=r["version"], action="CLOSE", reason="No reply"), 403)
     await request(client, "POST", f"/records/{r['id']}/action", s["ah"], dict(version=r["version"], action="ACKNOWLEDGE", agrees=False), 400)
@@ -86,7 +86,7 @@ async def test_independent_appraisal_workflow_privacy_scores_and_history(client)
     r = await request(client, "PATCH", f"/records/{r['id']}/development", s["ah"], dict(version=r["version"], action_id="training", status="COMPLETED"))
     assert r["status"] == "COMPLETED" and r["discussion"]["actions"][0]["status"] == "COMPLETED"
     csv = await client.get(BASE + f"/export?company_id={s['cid']}", headers=s["hr"])
-    assert csv.status_code == 200 and "74.00" in csv.text
+    assert csv.status_code == 200 and "79.80" in csv.text
     r = await request(client, "POST", f"/records/{r['id']}/action", s["hr"], dict(version=r["version"], action="REOPEN", reason="Correct supporting evidence"))
     assert r["status"] == "MANAGER_REVIEW" and r["result"] == {} and r["acknowledgement"] == {}
     assert any(h["action"] == "acknowledge" for h in r["history"])
@@ -164,7 +164,7 @@ def test_fixed_scale_scoring_validation():
     criteria = [dict(id="a", section="OBJECTIVE", title="Sales", expected="20 customers", weight="60"), dict(id="b", section="OBJECTIVE", title="Retention", expected="90%", weight="40"), dict(id="c", section="BEHAVIOUR", title="Teamwork", expected="Timely handovers")]
     validate_form(criteria, True)
     record = SimpleNamespace(criteria=criteria, manager_review=dict(responses=[dict(criterion_id="a", rating=5), dict(criterion_id="b", rating=3), dict(criterion_id="c", rating=4)]))
-    assert score(record, SimpleNamespace(template_snapshot={"weighted": True}))["score"] == "82.80"
+    assert score(record, SimpleNamespace(template_snapshot={"weighted": True}))["score"] == "83.96"
     with pytest.raises(HTTPException):
         validate_form([{**criteria[0], "weight": "0"}, criteria[1]], True)
 
@@ -197,7 +197,7 @@ async def test_report_only_privacy_domain_scope_publication_accounts_and_reminde
     r = await request(client, "POST", f"/records/{r['id']}/action", s["hr"], dict(version=r["version"], action="PUBLISH"))
     summaries = await request(client, "GET", f"/results?company_id={s['cid']}", s["bh"])
     summary = next(item for item in summaries if item["id"] == r["id"])
-    assert summary["result"]["score"] == "74.00" and summary["manager_review"] == {}
+    assert summary["result"]["score"] == "70.00" and summary["manager_review"] == {}
     # Reminder keys are stable, even though the employee record may have been saved repeatedly.
     async with get_session_maker()() as session:
         actor = await session.get(User, uuid.UUID(s["w"]["user"]["id"]))

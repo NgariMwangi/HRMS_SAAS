@@ -31,7 +31,8 @@ Deadlines flag overdue work and drive reminders; they do not prevent late submis
 
 ## Scoring
 
-Each objective has its own manager rating options, set in the template or while preparing an employee's form before publication. Choose a 1–5, 1–3 or 0–100 preset, or enter custom scores and descriptions. Define 2–20 options in ascending order, with unique scores from 0 to 1000 and up to two decimal places. Managers must choose one of the agreed options and provide a supporting comment at submission. Published forms retain their agreed scales; existing forms without custom options keep the original five levels.
+HR sets **Maximum marks** for each objective in the template or individual preparation form. Managers enter any score from 0 up to that maximum, with up to two decimal places, plus a supporting comment. For example, an objective worth 23 marks accepts 0, 17.5 or 23, but rejects 24. There are no preset rating options or meanings to configure. Existing objectives infer their maximum from their old scale (or 5 when no scale was stored); previously saved results remain unchanged. Maximum marks are frozen with the published form.
+
 
 For newly calculated results, each selected score is divided by its criterion's maximum score and multiplied by 100. For example, 30 out of 40 contributes 75%. Results include `unit: percent`; previously stored results retain their original scale.
 

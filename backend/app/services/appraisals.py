@@ -322,8 +322,9 @@ def responses_valid(record, payload, manager):
         fail("Employee input uses comments; the assigned manager supplies ratings")
     criteria = {c['id']: Criterion.model_validate(c) for c in record.criteria}
     for response in payload.responses:
-        if response.rating is not None and response.rating not in {option.score for option in criteria[response.criterion_id].rating_options}:
-            fail('Choose a rating defined for this objective')
+        maximum = criteria[response.criterion_id].max_marks
+        if response.rating is not None and not Decimal(0) <= response.rating <= maximum:
+            fail(f'Enter marks between 0 and {maximum} for this objective')
 
 
 def score(record, review):
@@ -332,7 +333,7 @@ def score(record, review):
     ratings = {}
     for value in record.criteria:
         criterion = Criterion.model_validate(value)
-        maximum = criterion.rating_options[-1].score
+        maximum = criterion.max_marks
         ratings[criterion.id] = raw[criterion.id] * Decimal(100) / maximum
     criteria = [Criterion.model_validate(c) for c in record.criteria]
     weighted = review.template_snapshot["weighted"]

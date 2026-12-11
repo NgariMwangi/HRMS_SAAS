@@ -9,16 +9,10 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-DEFAULT_RATING_LABELS = ['Significantly below expectations', 'Partly meets expectations', 'Meets expectations', 'Exceeds expectations', 'Significantly exceeds expectations']
-
-
 class RatingOption(Input):
     score: Decimal = Field(ge=0, le=1000, decimal_places=2)
     label: str = Field(min_length=1, max_length=200)
 
-
-def default_rating_options():
-    return [RatingOption(score=index + 1, label=label) for index, label in enumerate(DEFAULT_RATING_LABELS)]
 
 
 class Criterion(Input):
@@ -29,15 +23,21 @@ class Criterion(Input):
     evidence: str = Field(default="", max_length=2000)
     due_date: date | None = None
     weight: Decimal = Field(default=Decimal(0), ge=0, decimal_places=2)
-    rating_options: list[RatingOption] = Field(default_factory=default_rating_options, min_length=2, max_length=20)
+    max_marks: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+    rating_options: list[RatingOption] | None = Field(default=None, min_length=2, max_length=20)
 
     @model_validator(mode='after')
     def ordered_ratings(self):
         if self.section == 'BEHAVIOUR' and self.weight == 0:
             self.weight = Decimal(1)
-        scores = [option.score for option in self.rating_options]
-        if any(right <= left for left, right in zip(scores, scores[1:])):
-            raise ValueError('Rating scores must be unique and ordered from lowest to highest')
+        if self.rating_options:
+            scores = [option.score for option in self.rating_options]
+            if any(right <= left for left, right in zip(scores, scores[1:])):
+                raise ValueError('Rating scores must be unique and ordered from lowest to highest')
+        if self.max_marks is None:
+            self.max_marks = self.rating_options[-1].score if self.rating_options else Decimal(5)
+        if self.max_marks <= 0:
+            raise ValueError("Maximum marks must be greater than zero")
         return self
 
 
@@ -95,7 +95,7 @@ class PreparationInput(Version):
 class ResponseItem(Input):
     criterion_id: str = Field(min_length=1, max_length=80)
     comment: str = Field(default="", max_length=4000)
-    rating: Decimal | None = Field(default=None, ge=0, le=1000, decimal_places=2)
+    rating: Decimal | None = Field(default=None, ge=0, decimal_places=2)
 
     @field_serializer('rating', when_used='json')
     def rating_number(self, value):

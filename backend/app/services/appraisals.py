@@ -317,9 +317,8 @@ def score(record, review):
     ratings = {}
     for value in record.criteria:
         criterion = Criterion.model_validate(value)
-        low, high = criterion.rating_options[0].score, criterion.rating_options[-1].score
-        # Preserve the established overall 1–5 bands while comparing different scales.
-        ratings[criterion.id] = Decimal(1) + (raw[criterion.id] - low) * Decimal(4) / (high - low)
+        maximum = criterion.rating_options[-1].score
+        ratings[criterion.id] = raw[criterion.id] * Decimal(100) / maximum
     sections = {}
     for section in ("OBJECTIVE", "BEHAVIOUR"):
         criteria = [c for c in record.criteria if c["section"] == section]
@@ -330,8 +329,7 @@ def score(record, review):
         sections[section] = sum((ratings[c["id"]] * (Decimal(c["weight"]) if weighted else 1) for c in criteria), Decimal(0)) / denominator
     total = sections["OBJECTIVE"] * Decimal("0.7") + sections["BEHAVIOUR"] * Decimal("0.3") if len(sections) == 2 else next(iter(sections.values()))
     total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    label = "Significantly below expectations" if total < Decimal("1.5") else "Partly meets expectations" if total < Decimal("2.5") else "Meets expectations" if total < Decimal("3.5") else "Exceeds expectations" if total < Decimal("4.5") else "Significantly exceeds expectations"
-    return dict(score=str(total), rating=label, sections={k: str(v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) for k, v in sections.items()})
+    return dict(score=str(total), unit="percent", rating="Overall performance", sections={k: str(v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) for k, v in sections.items()})
 
 
 async def assess(session, user, identity, payload, manager=False):

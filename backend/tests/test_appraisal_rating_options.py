@@ -25,13 +25,13 @@ def test_rating_options_validation_and_legacy_defaults():
 def test_mixed_scales_and_zero_ratings_normalise_without_changing_weights():
     record = SimpleNamespace(criteria=[criterion(options=[0, 50, 100]), criterion('behaviour', [1, 2, 3], 'BEHAVIOUR')], manager_review={'responses': [{'criterion_id': 'objective', 'rating': 100}, {'criterion_id': 'behaviour', 'rating': 2}]})
     review = SimpleNamespace(template_snapshot={'weighted': False})
-    assert score(record, review)['score'] == '4.40'
+    assert score(record, review)['score'] == '90.00'
     record.manager_review['responses'][0]['rating'] = 0
-    assert score(record, review)['score'] == '1.60'
+    assert score(record, review)['score'] == '20.00'
     record.criteria = [criterion('one', [0, '.5', 1], weight=25), criterion('two', [0, 100], weight=75)]
     record.manager_review = {'responses': [{'criterion_id': 'one', 'rating': '.5'}, {'criterion_id': 'two', 'rating': 100}]}
     review.template_snapshot['weighted'] = True
-    assert score(record, review)['score'] == '4.50'
+    assert score(record, review)['score'] == '87.50'
 
 
 def test_only_agreed_options_are_allowed_even_in_drafts():
@@ -60,7 +60,8 @@ async def test_individual_scale_snapshot_and_manager_submission(client):
     valid = assessment(record, True)
     valid['responses'][0]['rating'] = 100
     record = await request(client, 'PUT', f"/records/{record['id']}/manager-review", state['mh'], valid)
-    assert record['result']['score'] == '4.40'
+    assert record['result']['score'] == '88.00'
+    assert record['result']['unit'] == 'percent'
     # The scale cannot be changed once the appraisal is in progress.
     await request(client, 'PUT', f"/records/{record['id']}/prepare", state['hr'], dict(version=record['version'], manager_id=record['manager_id'], criteria=[criterion()], ready=True), 403)
 
@@ -71,6 +72,13 @@ def test_relative_weights_need_not_total_one_hundred():
         criteria = [criterion('one', [0, 100], weight=weights[0]), criterion('two', [0, 100], weight=weights[1])]
         validate_form(criteria, True)
         record = SimpleNamespace(criteria=criteria, manager_review={'responses': [{'criterion_id': 'one', 'rating': 0}, {'criterion_id': 'two', 'rating': 100}]})
-        assert score(record, review)['score'] == '4.00'
+        assert score(record, review)['score'] == '75.00'
     with pytest.raises(HTTPException):
         validate_form([criterion(weight=0)], True)
+
+
+def test_percentage_uses_maximum_without_rescaling_minimum():
+    record = SimpleNamespace(criteria=[criterion(options=[10, 30, 40])], manager_review={'responses': [{'criterion_id': 'objective', 'rating': 30}]})
+    result = score(record, SimpleNamespace(template_snapshot={'weighted': False}))
+    assert result['score'] == '75.00'
+    assert result['unit'] == 'percent'

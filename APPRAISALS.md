@@ -33,9 +33,10 @@ Deadlines flag overdue work and drive reminders; they do not prevent late submis
 
 Each objective and behaviour has its own manager rating options, set in the template or while preparing an employee's form before publication. Choose a 1–5, 1–3 or 0–100 preset, or enter custom scores and descriptions. Define 2–20 options in ascending order, with unique scores from 0 to 1000 and up to two decimal places. Managers must choose one of the agreed options and provide a supporting comment at submission. Published forms retain their agreed scales; existing forms without custom options keep the original five levels.
 
-For the overall result, each selected score is normalized to 1–5: `1 + (score - lowest option) * 4 / (highest option - lowest option)`. For example, 50 on a 0–100 scale contributes 3 out of 5. Individual assessments display the original score and description.
+For newly calculated results, each selected score is divided by its criterion's maximum score and multiplied by 100. For example, 30 out of 40 contributes 75%. Results include `unit: percent`; previously stored results retain their original scale.
 
-Within objectives, choose equal weights or positive relative weights totaling any amount. Each objective contributes its weight divided by the sum of objective weights; percentages are calculated from that total. Behaviours always have equal weight. If both sections exist, objectives contribute 70% and behaviours 30%; a single section contributes 100%. These rules are stated in the template and employee form. Scores use backend Decimal arithmetic and round half-up to two decimals. Overall rating bands use midpoint boundaries 1.50, 2.50, 3.50 and 4.50.
+Objectives use equal weights or positive relative weights totaling any amount. Each objective contributes its weight divided by the total objective weight. Behaviours have equal weight. When both sections exist, objectives contribute 70% and behaviours 30%; a single section contributes 100%. Scores use Decimal arithmetic rounded half-up to two decimals. Scores and weights do not need to total 100.
+
 
 ## Access, reporting and notifications
 

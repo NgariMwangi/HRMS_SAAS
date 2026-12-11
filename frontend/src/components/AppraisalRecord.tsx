@@ -1,3 +1,4 @@
+import { resultSuffix } from "./appraisalTypes";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Card, formatDate, formatDateTime, PageSkeleton } from "../ui";
@@ -34,7 +35,7 @@ export default function AppraisalRecord({ identity, back, changed = () => {} }: 
       <dl className="ap-meta"><div><dt>Performance period</dt><dd>{formatDate(record.review.start_date)} – {formatDate(record.review.end_date)}</dd></div><div><dt>Assigned appraiser</dt><dd>{record.context.manager_name}</dd></div><div><dt>Current deadline</dt><dd>{record.status === "COMPLETED" ? "Completed" : formatDate(record.deadline)}{record.overdue && <strong className="error"> · Overdue</strong>}</dd></div></dl>
       <ol className="ap-steps" aria-label="Appraisal progress">{steps.slice(0, 5).map((step, i) => <li key={step} aria-current={step === record.status ? "step" : undefined} className={steps.indexOf(record.status) > i ? "done" : step === record.status ? "current" : ""}><span>{steps.indexOf(record.status) > i ? "✓" : i + 1}</span>{statusLabel[step]}</li>)}</ol>
       <div className="ap-next"><strong>{record.preparation_ready && record.status === "PREPARATION" ? "Form ready — awaiting HR publication" : statusLabel[record.status]}</strong><p>{nextTask[record.status]}</p></div>
-      {record.result.score && <div className="ap-result"><strong>{record.result.score}<small> / 5</small></strong><span>{record.result.rating}</span></div>}
+      {record.result.score && <div className="ap-result"><strong>{record.result.score}<small>{resultSuffix(record.result)}</small></strong><span>{record.result.rating}</span></div>}
     </section>
     {error && <div className="ap-error" role="alert"><p>{error}</p><button className="btn ghost small" disabled={busy} onClick={() => setRevision(v => v + 1)}>Reload latest version</button></div>}
     {preparing ? <PreparationEditor key={`${record.id}:${record.version}`} record={record} people={people} peers={peers} busy={busy} save={data => save("prepare", data)} /> : <Card title="Agreed objectives and assessment criteria" padded><ScoringNote weighted={record.review.template_snapshot.weighted} />{record.criteria.map(c => <article className="ap-criterion-summary" key={c.id}><small>{c.section === "OBJECTIVE" ? "Work result" : "Working behaviour"}{c.section === "OBJECTIVE" && record.review.template_snapshot.weighted ? ` · ${c.weight}%` : ""}</small><h3>{c.title}</h3><p>{c.expected}</p>{c.evidence && <p className="muted">Evidence: {c.evidence}</p>}<details><summary>Rating options</summary>{criterionRatings(c).map(option => <p key={String(option.score)}>{option.score} - {option.label}</p>)}</details>{c.due_date && <small>Due {formatDate(c.due_date)}</small>}</article>)}</Card>}

@@ -32,7 +32,7 @@ export function TemplateEditor({ value, save, cancel, busy }: { value?: Appraisa
 }
 
 export function ScoringNote({ weighted }: { weighted: boolean }) {
-  return <p className="ap-note">Manager ratings use the options defined on each objective or behaviour. For the overall result, each scale is converted to 1-5: its lowest score becomes 1 and its highest becomes 5, with other scores proportionally between them. {weighted ? "Objective weights can total any positive amount. Each objective contributes its weight divided by the total weight." : "Objectives have equal weight."} Working behaviours have equal weight. When both sections are present, work results contribute 70% and behaviours 30%; a single section contributes 100%. Employee comments do not change the score.</p>;
+  return <p className="ap-note">Manager ratings use the options defined on each objective or behaviour. The overall result is a percentage: each selected score is divided by that objective's maximum score and multiplied by 100. Scores and weights do not need to total 100. {weighted ? "Objective weights can total any positive amount. Each objective contributes its weight divided by the total weight." : "Objectives have equal weight."} Working behaviours have equal weight. When both sections are present, work results contribute 70% and behaviours 30%; a single section contributes 100%. Employee comments do not change the score.</p>;
 }
 
 export function ReviewEditor({ value, records, people, templates, save, cancel, busy }: { value?: Review; records: SimpleAppraisal[]; people: AppraisalPerson[]; templates: AppraisalTemplate[]; save: (data: unknown) => Promise<void>; cancel: () => void; busy: boolean }) {

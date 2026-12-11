@@ -111,8 +111,6 @@ def validate_form(criteria, weighted, review=None):
     if not parsed or len({c.id for c in parsed}) != len(parsed):
         fail("Add assessment criteria with unique identifiers")
     objectives = [c for c in parsed if c.section == "OBJECTIVE"]
-    if weighted and objectives and sum(c.weight for c in objectives) != Decimal(100):
-        fail("Individual objective weights must total 100%")
     if weighted and any(c.weight <= 0 for c in objectives):
         fail("Every weighted objective needs a positive weight")
     if review and any(c.due_date and not review.start_date <= c.due_date <= review.end_date for c in parsed):
@@ -308,17 +306,27 @@ def responses_valid(record, payload, manager):
             fail("Add an overall manager summary before submitting")
     if not manager and any(r.rating is not None for r in payload.responses):
         fail("Employee input uses comments; the assigned manager supplies ratings")
+    criteria = {c['id']: Criterion.model_validate(c) for c in record.criteria}
+    for response in payload.responses:
+        if response.rating is not None and response.rating not in {option.score for option in criteria[response.criterion_id].rating_options}:
+            fail('Choose a rating defined for this objective or behaviour')
 
 
 def score(record, review):
-    ratings = {r["criterion_id"]: Decimal(r["rating"]) for r in record.manager_review["responses"]}
+    raw = {r['criterion_id']: Decimal(str(r['rating'])) for r in record.manager_review['responses']}
+    ratings = {}
+    for value in record.criteria:
+        criterion = Criterion.model_validate(value)
+        low, high = criterion.rating_options[0].score, criterion.rating_options[-1].score
+        # Preserve the established overall 1–5 bands while comparing different scales.
+        ratings[criterion.id] = Decimal(1) + (raw[criterion.id] - low) * Decimal(4) / (high - low)
     sections = {}
     for section in ("OBJECTIVE", "BEHAVIOUR"):
         criteria = [c for c in record.criteria if c["section"] == section]
         if not criteria:
             continue
         weighted = section == "OBJECTIVE" and review.template_snapshot["weighted"]
-        denominator = Decimal(100) if weighted else Decimal(len(criteria))
+        denominator = sum((Decimal(c["weight"]) for c in criteria), Decimal(0)) if weighted else Decimal(len(criteria))
         sections[section] = sum((ratings[c["id"]] * (Decimal(c["weight"]) if weighted else 1) for c in criteria), Decimal(0)) / denominator
     total = sections["OBJECTIVE"] * Decimal("0.7") + sections["BEHAVIOUR"] * Decimal("0.3") if len(sections) == 2 else next(iter(sections.values()))
     total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

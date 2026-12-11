@@ -31,9 +31,11 @@ Deadlines flag overdue work and drive reminders; they do not prevent late submis
 
 ## Scoring
 
-The fixed scale is 1 Significantly below expectations, 2 Partly meets expectations, 3 Meets expectations, 4 Exceeds expectations, 5 Significantly exceeds expectations. Every manager rating needs a supporting comment at submission.
+Each objective and behaviour has its own manager rating options, set in the template or while preparing an employee's form before publication. Choose a 1–5, 1–3 or 0–100 preset, or enter custom scores and descriptions. Define 2–20 options in ascending order, with unique scores from 0 to 1000 and up to two decimal places. Managers must choose one of the agreed options and provide a supporting comment at submission. Published forms retain their agreed scales; existing forms without custom options keep the original five levels.
 
-Within objectives, choose equal weights or weights totaling 100%. Behaviours always have equal weight. If both sections exist, objectives contribute 70% and behaviours 30%; a single section contributes 100%. These rules are stated in the template and employee form. Scores use backend Decimal arithmetic and round half-up to two decimals. Overall rating bands use midpoint boundaries 1.50, 2.50, 3.50 and 4.50.
+For the overall result, each selected score is normalized to 1–5: `1 + (score - lowest option) * 4 / (highest option - lowest option)`. For example, 50 on a 0–100 scale contributes 3 out of 5. Individual assessments display the original score and description.
+
+Within objectives, choose equal weights or positive relative weights totaling any amount. Each objective contributes its weight divided by the sum of objective weights; percentages are calculated from that total. Behaviours always have equal weight. If both sections exist, objectives contribute 70% and behaviours 30%; a single section contributes 100%. These rules are stated in the template and employee form. Scores use backend Decimal arithmetic and round half-up to two decimals. Overall rating bands use midpoint boundaries 1.50, 2.50, 3.50 and 4.50.
 
 ## Access, reporting and notifications
 
@@ -43,7 +45,7 @@ Report-only users receive status/context and published scores, not private asses
 
 Notifications reuse the existing in-app notification service and link to the new appraisal. The existing hourly worker also processes overdue replacement appraisals; reminder keys are deduplicated per appraisal, stage and deadline. No email is sent.
 
-Mutations lock the review first and then the employee record, and require the current record version. Competing or stale saves return 409 instead of silently overwriting one another. There are no bulk stage transitions, calibration requirements, rating-scale setup or automatic target-to-rating formulas in the new workflow. Existing improvement-plan data remains separate from the core appraisal process.
+Mutations lock the review first and then the employee record, and require the current record version. Competing or stale saves return 409 instead of silently overwriting one another. There are no bulk stage transitions, calibration requirements or automatic target-to-rating formulas in the new workflow. Existing improvement-plan data remains separate from the core appraisal process.
 
 ## Installation and checks
 

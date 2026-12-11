@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import type { AppraisalPerson, AppraisalTemplate, Criterion, Review, SimpleAppraisal } from "./appraisalTypes";
-import { newCriterion, starterCriteria } from "./appraisalTypes";
+import { newCriterion, starterCriteria, criterionRatings, defaultRatingOptions } from "./appraisalTypes";
 
 export function CriteriaEditor({ value, onChange, weighted }: { value: Criterion[]; onChange: (value: Criterion[]) => void; weighted: boolean }) {
   const patch = (id: string, data: Partial<Criterion>) => onChange(value.map(c => c.id === id ? { ...c, ...data } : c));
@@ -13,9 +13,9 @@ export function CriteriaEditor({ value, onChange, weighted }: { value: Criterion
       <label className="span-2">Expected result or standard<textarea required maxLength={2000} rows={2} value={c.expected} onChange={e => patch(c.id, { expected: e.target.value })} /></label>
       <label>How achievement will be checked<textarea rows={2} maxLength={2000} value={c.evidence} onChange={e => patch(c.id, { evidence: e.target.value })} /></label>
       <label>Due date (optional)<input type="date" value={c.due_date || ""} onChange={e => patch(c.id, { due_date: e.target.value || null })} /></label>
-      {weighted && c.section === "OBJECTIVE" && <label>Objective weight (%)<input type="number" required min={0.01} max={100} step="0.01" value={c.weight} onChange={e => patch(c.id, { weight: e.target.value })} /></label>}
-    </div><button type="button" className="btn ghost small" disabled={value.length === 1} onClick={() => onChange(value.filter(item => item.id !== c.id))}>Remove criterion</button></fieldset>)}
-    <div className="actions"><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, newCriterion()])}>+ Add individual objective</button><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, newCriterion("BEHAVIOUR")])}>+ Add working behaviour</button>{weighted && <strong className={weight !== 100 ? "error" : ""}>Objective weights: {weight} / 100%</strong>}</div>
+      {weighted && c.section === "OBJECTIVE" && <label>Objective weight<input type="number" required min={0.01} step="0.01" value={c.weight} onChange={e => patch(c.id, { weight: e.target.value })} /></label>}
+    </div><RatingScaleEditor criterion={c} onChange={options => patch(c.id, {rating_options: options})} /><button type="button" className="btn ghost small" disabled={value.length === 1} onClick={() => onChange(value.filter(item => item.id !== c.id))}>Remove criterion</button></fieldset>)}
+    <div className="actions"><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, newCriterion()])}>+ Add individual objective</button><button type="button" className="btn ghost small" disabled={value.length >= 50} onClick={() => onChange([...value, newCriterion("BEHAVIOUR")])}>+ Add working behaviour</button>{weighted && <strong>Total objective weight: {weight}</strong>}</div>
   </div>;
 }
 
@@ -32,7 +32,7 @@ export function TemplateEditor({ value, save, cancel, busy }: { value?: Appraisa
 }
 
 export function ScoringNote({ weighted }: { weighted: boolean }) {
-  return <p className="ap-note">Manager ratings use a fixed 1–5 scale. {weighted ? "Objective weights must total 100%." : "Objectives have equal weight."} Working behaviours have equal weight. When both sections are present, work results contribute 70% and behaviours 30%; a single section contributes 100%. Employee comments do not change the score.</p>;
+  return <p className="ap-note">Manager ratings use the options defined on each objective or behaviour. For the overall result, each scale is converted to 1-5: its lowest score becomes 1 and its highest becomes 5, with other scores proportionally between them. {weighted ? "Objective weights can total any positive amount. Each objective contributes its weight divided by the total weight." : "Objectives have equal weight."} Working behaviours have equal weight. When both sections are present, work results contribute 70% and behaviours 30%; a single section contributes 100%. Employee comments do not change the score.</p>;
 }
 
 export function ReviewEditor({ value, records, people, templates, save, cancel, busy }: { value?: Review; records: SimpleAppraisal[]; people: AppraisalPerson[]; templates: AppraisalTemplate[]; save: (data: unknown) => Promise<void>; cancel: () => void; busy: boolean }) {
@@ -65,4 +65,22 @@ export function PreparationEditor({ record, people, peers, save, busy }: { recor
     <ScoringNote weighted={record.review.template_snapshot.weighted} /><CriteriaEditor value={criteria} onChange={setCriteria} weighted={record.review.template_snapshot.weighted} />
     <div className="actions"><button className="btn ghost" disabled={busy} value="draft">Save preparation draft</button><button className="btn" disabled={busy} value="ready">Save and mark form ready</button></div>
   </form>;
+}
+
+function RatingScaleEditor({criterion, onChange}: {criterion: Criterion; onChange: (options: ReturnType<typeof criterionRatings>) => void}) {
+  const options = criterionRatings(criterion);
+  return <section className="ap-rating-scale"><h4>Manager rating options</h4><p className="muted">Set the scores and what each means, from lowest to highest. Managers can select only these options.</p>
+    <label>Start from a scale<select defaultValue="" onChange={event => {
+      if (event.target.value === "five") onChange(defaultRatingOptions());
+      if (event.target.value === "three") onChange([{score: 1, label: "Below expectations"}, {score: 2, label: "Meets expectations"}, {score: 3, label: "Exceeds expectations"}]);
+      if (event.target.value === "hundred") onChange(defaultRatingOptions().map((option, index) => ({...option, score: index * 25})));
+      event.target.value = "";
+    }}><option value="" disabled>Choose a starting scale (optional)</option><option value="five">1-5 scale</option><option value="three">1-3 scale</option><option value="hundred">0-100 scale (25-point steps)</option></select></label>
+    {options.map((option, index) => <div className="ap-rating-option" key={index}>
+      <label>Score<input type="number" required min={0} max={1000} step="0.01" value={option.score} onChange={event => onChange(options.map((item, i) => i === index ? {...item, score: event.target.value} : item))} /></label>
+      <label>Meaning<input required maxLength={200} value={option.label} onChange={event => onChange(options.map((item, i) => i === index ? {...item, label: event.target.value} : item))} /></label>
+      <button type="button" className="btn ghost small" aria-label={`Remove rating ${index + 1}`} disabled={options.length <= 2} onClick={() => onChange(options.filter((_, i) => i !== index))}>Remove</button>
+    </div>)}
+    <button type="button" className="btn ghost small" disabled={options.length >= 20 || Number(options[options.length - 1].score) >= 1000} onClick={() => onChange([...options, {score: Number(options[options.length - 1].score) + 1, label: ""}])}>Add rating option</button>
+  </section>;
 }

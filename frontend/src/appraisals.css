@@ -59,3 +59,8 @@
 .ap-copy > label { flex: 1; min-width: 220px; }
 @media (max-width: 650px) { .ap-meta, .appraisals .form-grid { grid-template-columns: 1fr; } .ap-stats { grid-template-columns: 1fr 1fr; } .ap-steps { gap: 4px; } .ap-steps li { font-size: .65rem; overflow-wrap: anywhere; } .appraisals .actions .btn { white-space: normal; } .ap-criterion { padding: 12px; } }
 @media print { .appraisals .actions, .appraisals button, .appraisals nav { display: none !important; } .appraisals .card { box-shadow: none; break-inside: avoid; } }
+.ap-rating-scale { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
+.ap-rating-scale h4 { margin-bottom: 8px; }
+.ap-rating-scale > p { font-size: .85rem; margin-bottom: 12px; }
+.ap-rating-option { display: grid; grid-template-columns: minmax(90px, .35fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; margin: 12px 0; }
+@media (max-width: 600px) { .ap-rating-option { grid-template-columns: minmax(0, 1fr); } }

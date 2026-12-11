@@ -2,11 +2,23 @@ import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator, field_serializer
 
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+DEFAULT_RATING_LABELS = ['Significantly below expectations', 'Partly meets expectations', 'Meets expectations', 'Exceeds expectations', 'Significantly exceeds expectations']
+
+
+class RatingOption(Input):
+    score: Decimal = Field(ge=0, le=1000, decimal_places=2)
+    label: str = Field(min_length=1, max_length=200)
+
+
+def default_rating_options():
+    return [RatingOption(score=index + 1, label=label) for index, label in enumerate(DEFAULT_RATING_LABELS)]
 
 
 class Criterion(Input):
@@ -16,7 +28,15 @@ class Criterion(Input):
     expected: str = Field(min_length=1, max_length=2000)
     evidence: str = Field(default="", max_length=2000)
     due_date: date | None = None
-    weight: Decimal = Field(default=Decimal(0), ge=0, le=100, decimal_places=2)
+    weight: Decimal = Field(default=Decimal(0), ge=0, decimal_places=2)
+    rating_options: list[RatingOption] = Field(default_factory=default_rating_options, min_length=2, max_length=20)
+
+    @model_validator(mode='after')
+    def ordered_ratings(self):
+        scores = [option.score for option in self.rating_options]
+        if any(right <= left for left, right in zip(scores, scores[1:])):
+            raise ValueError('Rating scores must be unique and ordered from lowest to highest')
+        return self
 
 
 class TemplateInput(Input):
@@ -66,7 +86,13 @@ class PreparationInput(Version):
 class ResponseItem(Input):
     criterion_id: str = Field(min_length=1, max_length=80)
     comment: str = Field(default="", max_length=4000)
-    rating: int | None = Field(default=None, ge=1, le=5)
+    rating: Decimal | None = Field(default=None, ge=0, le=1000, decimal_places=2)
+
+    @field_serializer('rating', when_used='json')
+    def rating_number(self, value):
+        if value is None:
+            return None
+        return int(value) if value == value.to_integral_value() else float(value)
 
 
 class AssessmentInput(Version):

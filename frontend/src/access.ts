@@ -8,6 +8,7 @@ export function canVisit(path: string, has: (permission: string) => boolean, rol
   if (role === "OWNER" && (path === "/app" || path.startsWith("/app/"))) return true;
   const any = (...keys: string[]) => keys.some(has);
   if (path === "/app") return true;
+  if (path === "/app/birthdays") return any("people.view_all", "people.manage");
   if (path === "/app/reports" || path.startsWith("/app/reports/")) return canVisitReports(path, has);
   if (path === "/app/recruitment" || path.startsWith("/app/recruitment/")) return canVisitRecruitment(path, has);
   if (path === "/app/performance" || path.startsWith("/app/performance/")) return canVisitPerformance(path, has);

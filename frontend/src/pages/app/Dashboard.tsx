@@ -34,7 +34,6 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
-  const [birthdayMonth, setBirthdayMonth] = useState("");
   const canAll = user.role === "OWNER" && companies.length > 1;
   const workspace = all && canAll;
   useEffect(() => {
@@ -64,8 +63,6 @@ export default function Dashboard() {
   ].filter(row => row.count !== null) : [];
   const pendingCount = approvals.reduce((sum, row) => sum + (row.count ?? 0), 0);
   const month = data?.month ?? "";
-  const selectedBirthdayMonth = birthdayMonth || String(Number(data?.as_of.slice(5, 7) || 1));
-  const birthdayMonths = Array.from({ length: 12 }, (_, index) => new Date(2000, index, 1).toLocaleDateString(undefined, { month: "long" }));
 
   return <div className="dash-page dashboard-page">
     <div className="page-head">
@@ -102,11 +99,7 @@ export default function Dashboard() {
                 <span className="pill pill-approved">{row.portion ? "Partial day" : "On leave"}</span>
               </li>)}</List>
             </Card>}
-            {data.alerts && <Card title="Birthday alerts" note="Today and the next 14 days">{alertList(data.alerts.birthdays, "No birthdays in the next 14 days")}</Card>}
-            {data.alerts && <Card title="Birthdays by month" note="Browse active employees' birthdays">
-              <div className="dashboard-birthday-filter"><label>Month <select value={selectedBirthdayMonth} onChange={event => setBirthdayMonth(event.target.value)}>{birthdayMonths.map((label, index) => <option key={label} value={String(index + 1)}>{label}</option>)}</select></label></div>
-              <List count={(data.alerts.birthdays_by_month[selectedBirthdayMonth] || []).length} empty="No birthdays in this month">{(data.alerts.birthdays_by_month[selectedBirthdayMonth] || []).map(row => <li className="dash-row" key={row.employee_id}><div>{person(row)}</div><span className="pill">{birthdayMonths[Number(selectedBirthdayMonth) - 1]} {row.day}</span></li>)}</List>
-            </Card>}
+            {data.alerts && <Card title="Birthday alerts" note="Today and the next 14 days" action={<Link className="btn ghost small" to={workspace ? "/app/birthdays?scope=all" : "/app/birthdays"}>All months</Link>}>{alertList(data.alerts.birthdays, "No birthdays in the next 14 days")}</Card>}
             {data.alerts && <Card title="Probation reviews" note="Overdue, due today, or ending within 14 days">{alertList(data.alerts.probation, "No probation reviews due or coming up", true)}</Card>}
             {data.contracts !== null && <Card title="Contract expiry alerts" note="Expired or ending within 60 days">{alertList(data.contracts, "No contracts expiring within 60 days", true)}</Card>}
           </div>

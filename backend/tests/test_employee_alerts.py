@@ -33,7 +33,7 @@ def test_monthly_birthdays_include_past_and_leap_day_without_birth_year():
             person(id="missing")]
     months = birthdays_by_month(rows)
     assert len(months) == 12
-    assert months["2"] == [{"employee_id": "earlier", "day": 1}, {"employee_id": "leap", "day": 29}]
+    assert months["2"] == [{"employee_id": "earlier", "day": 1, "date_of_birth": date(1990, 2, 1)}, {"employee_id": "leap", "day": 29, "date_of_birth": date(2000, 2, 29)}]
     assert months["3"] == []
 
 

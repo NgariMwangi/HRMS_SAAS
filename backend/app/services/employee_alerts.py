@@ -19,7 +19,7 @@ def birthdays_by_month(employees):
             continue
         born = employee.date_of_birth
         months[str(born.month)].append({
-            "employee_id": str(employee.id), "day": born.day,
+            "employee_id": str(employee.id), "day": born.day, "date_of_birth": born,
         })
     for rows in months.values():
         rows.sort(key=lambda row: row["day"])

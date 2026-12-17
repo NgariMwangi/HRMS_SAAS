@@ -19,6 +19,7 @@ import AttendancePage from "./pages/app/Attendance";
 import BranchesPage from "./pages/app/Branches";
 import CompaniesPage from "./pages/app/Companies";
 import Dashboard from "./pages/app/Dashboard";
+import Birthdays from "./pages/app/Birthdays";
 import DepartmentsPage from "./pages/app/Departments";
 import DocumentsPage from "./pages/app/Documents";
 import EmployeeCreate from "./pages/app/EmployeeCreate";
@@ -81,6 +82,7 @@ export default function App() {
         <Route path="/workspace" element={<Navigate to="/app" replace />} />
         <Route path="/app" element={<TenantApp />}>
           <Route index element={<Dashboard />} />
+          <Route path="birthdays" element={<Birthdays />} />
           <Route path="people" element={<EmployeesPage />} />
           <Route path="people/new" element={<EmployeeCreate />} />
           <Route path="people/:employeeId/edit" element={<EmployeeCreate />} />

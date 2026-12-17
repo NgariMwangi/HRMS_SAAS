@@ -15,7 +15,7 @@ from app.models.workforce_payments import OvertimeRequest
 from app.api.access_control import employee_scope
 from app.api.leave import closed_working_dates
 from app.services.access import permissions_for
-from app.services.employee_alerts import employee_alerts
+from app.services.employee_alerts import birthdays_by_month, employee_alerts
 
 
 async def dashboard_summary(session, user, company_id, month):
@@ -67,6 +67,11 @@ async def dashboard_summary(session, user, company_id, month):
                 for row in legacy if row.payload.get("probation_end_date") for identity in row.destination_ids}
         alerts = employee_alerts(active, today, ends)
         identity_map = {str(row.id): person(row) for row in active}
+        alerts["birthdays_by_month"] = {
+            month: sorted(({**row, **identity_map[row["employee_id"]]} for row in rows),
+                          key=lambda row: (row["day"], row["name"].casefold()))
+            for month, rows in birthdays_by_month(active).items()
+        }
         for key in ("birthdays", "probation"):
             alerts[key] = [{**row, **identity_map[row["employee_id"]]} for row in alerts[key]]
         contracts = [{**person(row), "date": row.date_ended, "days": (row.date_ended - today).days}

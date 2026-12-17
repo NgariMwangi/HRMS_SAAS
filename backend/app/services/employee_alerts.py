@@ -12,6 +12,20 @@ def upcoming_birthday(born: date, today: date) -> date:
     raise ValueError("Could not determine next birthday")
 
 
+def birthdays_by_month(employees):
+    months = {str(month): [] for month in range(1, 13)}
+    for employee in employees:
+        if employee.status != "ACTIVE" or not employee.date_of_birth:
+            continue
+        born = employee.date_of_birth
+        months[str(born.month)].append({
+            "employee_id": str(employee.id), "day": born.day,
+        })
+    for rows in months.values():
+        rows.sort(key=lambda row: row["day"])
+    return months
+
+
 def employee_alerts(employees, today: date, legacy_ends=None):
     birthdays, probation = [], []
     for employee in employees:

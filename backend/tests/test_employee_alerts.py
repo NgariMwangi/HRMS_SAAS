@@ -1,6 +1,6 @@
 from datetime import date
 from types import SimpleNamespace
-from app.services.employee_alerts import employee_alerts, upcoming_birthday
+from app.services.employee_alerts import birthdays_by_month, employee_alerts, upcoming_birthday
 import pytest
 from tests.test_access import workspace, staff_login
 
@@ -24,6 +24,17 @@ def test_probation_due_upcoming_and_legacy_dates():
     result = employee_alerts(rows, date(2026, 11, 11), {"legacy": date(2026, 11, 12)})
     assert [r["days"] for r in result["probation"]] == [-1, 0, 1, 14]
     assert all(r["employee_id"] != "confirmed" for r in result["probation"])
+
+
+def test_monthly_birthdays_include_past_and_leap_day_without_birth_year():
+    rows = [person(id="leap", date_of_birth=date(2000, 2, 29)),
+            person(id="earlier", date_of_birth=date(1990, 2, 1)),
+            person(id="inactive", status="TERMINATED", date_of_birth=date(1990, 2, 2)),
+            person(id="missing")]
+    months = birthdays_by_month(rows)
+    assert len(months) == 12
+    assert months["2"] == [{"employee_id": "earlier", "day": 1}, {"employee_id": "leap", "day": 29}]
+    assert months["3"] == []
 
 
 @pytest.mark.usefixtures("clean_tenant_tables")

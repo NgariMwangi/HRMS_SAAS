@@ -9,6 +9,8 @@
 .dashboard-columns > .card { min-width: 0; }
 .dashboard-scroll { max-height: 360px; overflow-y: auto; }
 .dashboard-person { display: grid; gap: 3px; }
+.dashboard-birthday-filter { padding: 12px 18px; }
+.dashboard-birthday-filter label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .dashboard-person .muted, .dashboard-scroll .muted { font-size: .82rem; }
 .dashboard-page .dash-row { gap: 14px; align-items: center; }
 .dashboard-page .dash-row > div { min-width: 0; overflow-wrap: anywhere; }
